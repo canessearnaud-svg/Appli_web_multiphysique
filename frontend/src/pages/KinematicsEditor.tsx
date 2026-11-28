@@ -405,7 +405,8 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const [wx, wy] = jointWorld(j);
     const s = view.s;
     const d = Math.hypot(w[0] - wx, w[1] - wy);
-    if (j.type === "revolute" || j.type === "pivot_glissant") return d < 5 / s ? "A" : "B";
+    if (j.type === "revolute") return d < 5 / s ? "A" : "B";
+    if (j.type === "pivot_glissant") return d < 8 / s ? "B" : "A";
     if (j.type === "fixed") return w[0] < wx ? "A" : "B";
     const ang = (j.axisDeg * Math.PI) / 180;
     const rel = [w[0] - wx, w[1] - wy];
@@ -669,15 +670,10 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const [wx, wy] = jointWorld(j);
     const X = sx(wx);
     const Y = sy(wy);
-    const bj = backendDiag?.joints?.find((x: any) => x.node === j.id);
-    const isG = (id: string) => !!run?.result?.bodies?.find((x: any) => x.id === id)?.grounded;
-    let other = an.pb;
-    if (bj) {
-      if (isG(bj.a) && !isG(bj.b)) other = an.pb;
-      else if (isG(bj.b) && !isG(bj.a)) other = an.pa;
-    }
-    const OX = sx(other[0]);
-    const OY = sy(other[1]);
+    const AX = sx(an.pa[0]);
+    const AY = sy(an.pa[1]);
+    const OX = sx(an.pb[0]);
+    const OY = sy(an.pb[1]);
     const o = j.orient ?? defaultOrient(j.type);
     const ring = selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />;
     if (j.type === "revolute") {
@@ -765,27 +761,27 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         </g>
       );
     return (
-      <g key={j.id} transform={`rotate(${-j.axisDeg} ${X} ${Y})`}>
-        {ring}
+      <g key={j.id} transform={`rotate(${-j.axisDeg} ${AX} ${AY})`}>
+        {selJ && <circle cx={AX} cy={AY} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
         {j.type === "pivot_glissant" ? (
           <>
-            <line x1={X - 20} y1={Y} x2={X + 20} y2={Y} stroke={colAxis} strokeWidth={selJ ? 3 : 2.5} />
+            <line x1={AX - 20} y1={AY} x2={AX + 20} y2={AY} stroke={colAxis} strokeWidth={selJ ? 3 : 2.5} />
             <circle cx={OX} cy={OY} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
             <circle cx={OX} cy={OY} r={3} fill={colA} />
           </>
         ) : j.type === "appui_plan" ? (
           <>
-            <line x1={X - 16} y1={Y + 5} x2={X + 16} y2={Y + 5} stroke={colA} strokeWidth={selJ ? 3.5 : 3} />
+            <line x1={AX - 16} y1={AY + 5} x2={AX + 16} y2={AY + 5} stroke={colA} strokeWidth={selJ ? 3.5 : 3} />
             <line x1={OX - 16} y1={OY - 5} x2={OX + 16} y2={OY - 5} stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
           </>
         ) : j.type === "ponctuelle" ? (
           <>
-            <line x1={X - 20} y1={Y} x2={X + 20} y2={Y} stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
+            <line x1={AX - 20} y1={AY} x2={AX + 20} y2={AY} stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
             <circle cx={OX} cy={OY - 9} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
           </>
         ) : (
           <>
-            <line x1={X - 20} y1={Y} x2={X + 20} y2={Y} stroke={colAxis} strokeWidth={selJ ? 3 : 2.5} />
+            <line x1={AX - 20} y1={AY} x2={AX + 20} y2={AY} stroke={colAxis} strokeWidth={selJ ? 3 : 2.5} />
             <rect x={OX - 8} y={OY - 8} width={16} height={16} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
           </>
         )}
@@ -883,6 +879,8 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
             <div>2) glisser des <strong>liaisons</strong> (le centre se pose à l'endroit lâché),</div>
             <div>3) chaque liaison a <strong>2 ancres colorées</strong> :</div>
             <div><span style={{ color: BLUE }}>■ bleue = côté A</span>, <span style={{ color: RED }}>■ rouge = côté B</span></div>
+            <div>(glissière/pivot glissant : A = ligne d'axe, B = bloc ;</div>
+            <div>ce qui est fixé au BÂTI ne bouge pas à l'animation)</div>
             <div>4) <strong>tirer une ancre vers une autre liaison</strong></div>
             <div>→ crée la barre (solide) entre les deux,</div>
             <div>5) tirer une ancre vers le <strong>BÂTI</strong> (trait hachuré)</div>
@@ -953,8 +951,9 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           {dragTo && dj && (() => {
             const j = diagram.joints.find((x) => x.id === dj.jointId);
             if (!j) return null;
-            const [wx, wy] = jointWorld(j);
-            return <line x1={sx(wx)} y1={sy(wy)} x2={sx(dragTo[0])} y2={sy(dragTo[1])} stroke={RED} strokeWidth={2} strokeDasharray="5 4" />;
+            const an = jointAnchors(j);
+            const from = dj.side === "A" ? an.pa : an.pb;
+            return <line x1={sx(from[0])} y1={sy(from[1])} x2={sx(dragTo[0])} y2={sy(dragTo[1])} stroke={RED} strokeWidth={2} strokeDasharray="5 4" />;
           })()}
           {diagram.joints.map((j) => jointIcon(j, jointAnchors(j), sel?.kind === "joint" && sel.id === j.id))}
         </svg>
