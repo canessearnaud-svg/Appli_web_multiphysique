@@ -87,7 +87,7 @@ class Mechanism:
                 if kind == "fixed":
                     rows.append((j["a"].q[2] - j["b"].q[2],
                                  [(j["a"], np.array([0.0, 0.0, 1.0])), (j["b"], np.array([0.0, 0.0, -1.0]))]))
-            elif kind in ("prismatic", "motor_linear"):
+            elif kind in ("prismatic", "motor_linear", "pivot_glissant"):
                 pa, da = dpoint(j["a"], j["la"])
                 pb, db = dpoint(j["b"], j["lb"])
                 ax, ay = j["axis"]
@@ -95,8 +95,9 @@ class Mechanism:
                 rows.append((float(nrm @ (pb - pa)), [
                     (j["a"], np.array([-nrm[0], -nrm[1], -float(nrm @ da)])),
                     (j["b"], np.array([nrm[0], nrm[1], float(nrm @ db)]))]))
-                rows.append((j["b"].q[2] - j["a"].q[2],
-                             [(j["a"], np.array([0.0, 0.0, -1.0])), (j["b"], np.array([0.0, 0.0, 1.0]))]))
+                if kind != "pivot_glissant":
+                    rows.append((j["b"].q[2] - j["a"].q[2],
+                                 [(j["a"], np.array([0.0, 0.0, -1.0])), (j["b"], np.array([0.0, 0.0, 1.0]))]))
                 if kind == "motor_linear":
                     s = float(ax * (pb[0] - pa[0]) + ay * (pb[1] - pa[1]))
                     rows.append((s - (j.get("s0", 0.0) + j.get("v", 0.0) * t), [
@@ -260,7 +261,7 @@ def run_four_bar(crank=0.08, coupler=0.22, rocker=0.18, ground=0.30, omega=2.0 *
     }
 
 
-JOINT_CONSTRAINTS = {"revolute": 2, "prismatic": 2, "fixed": 3, "motor_linear": 2}
+JOINT_CONSTRAINTS = {"revolute": 2, "prismatic": 2, "pivot_glissant": 1, "fixed": 3, "motor_linear": 2}
 
 
 def analyze_structure(data):
@@ -383,7 +384,7 @@ def mechanism_from_dict(data):
         if j["type"] == "revolute":
             m.joints.append({"type": "revolute", "a": a, "la": j["la"], "b": b, "lb": j["lb"],
                              "node": j.get("node")})
-        elif j["type"] in ("prismatic", "motor_linear"):
+        elif j["type"] in ("prismatic", "motor_linear", "pivot_glissant"):
             ang = np.deg2rad(j.get("axisDeg", 0.0))
             jj = {"type": j["type"], "a": a, "la": j["la"], "b": b, "lb": j["lb"],
                   "axis": (np.cos(ang), np.sin(ang)), "node": j.get("node")}
@@ -473,9 +474,13 @@ def extract_reactions(mech, lam):
             out.append({"node": j.get("node"), "kind": kind,
                         "fx": float(lam[row]), "fy": float(lam[row + 1]), "M": float(lam[row + 2])})
             row += 3
-        elif kind == "prismatic":
-            out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row])})
-            row += 2
+        elif kind in ("prismatic", "pivot_glissant"):
+            if kind == "prismatic":
+                out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row])})
+                row += 2
+            else:
+                out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row])})
+                row += 1
         elif kind == "motor_linear":
             out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row + 2])})
             row += 3
@@ -536,7 +541,7 @@ def run_mechanism(data, steps=240, mode="dynamics", g=9.81):
         if mb is not None:
             deg = float(np.degrees(mb.q[2] - motor.get("theta0", 0.0)))
     if not ok:
-        has_slide = any(j.get("type") in ("prismatic", "motor_linear") for j in data.get("joints", []))
+        has_slide = any(j.get("type") in ("prismatic", "motor_linear", "pivot_glissant") for j in data.get("joints", []))
         if has_slide:
             hint = ("Piste glissière (ex. bielle-manivelle) : la manivelle doit être PLUS COURTE que la bielle, "
                     "et l'axe de la glissière doit être bien orienté "

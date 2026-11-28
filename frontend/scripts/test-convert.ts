@@ -1,6 +1,7 @@
 import { writeFileSync } from "fs";
 import {
   Diagram,
+  JointType,
   createLinkedJoint,
   createSolidAt,
   emptyDiagram,
@@ -11,8 +12,9 @@ import {
 
 let d: Diagram = emptyDiagram();
 d = plantGround(d, [0, 0]);
+const g = d.groundId!;
 
-const link = (type: "revolute" | "prismatic", p1: [number, number], p2: [number, number]) => {
+const link = (type: JointType, p1: [number, number], p2: [number, number]) => {
   const pick = (p: [number, number]): string => {
     for (const s of d.solids) {
       if (s.grounded) {
@@ -26,7 +28,7 @@ const link = (type: "revolute" | "prismatic", p1: [number, number], p2: [number,
   };
   const a = pick(p1);
   const b = pick(p2);
-  const axisDeg = type === "prismatic" ? (Math.atan2(p2[1] - p1[1], p2[0] - p1[0]) * 180) / Math.PI : 0;
+  const axisDeg = type === "prismatic" || type === "pivot_glissant" ? (Math.atan2(p2[1] - p1[1], p2[0] - p1[0]) * 180) / Math.PI : 0;
   const res = createLinkedJoint(d, type, p1[0], p1[1], axisDeg, a, b);
   if (res.error) throw new Error(res.error);
   d = res.diagram;
@@ -35,15 +37,15 @@ const link = (type: "revolute" | "prismatic", p1: [number, number], p2: [number,
 
 const jO = link("revolute", [0, 0], [0.15, 0]);
 const jB = link("revolute", [0.15, 0], [0.4, 0]);
-const jC = link("revolute", [0.4, 0], [0.45, 0]);
-const jS = link("prismatic", [0.45, 0], [0, 0]);
+const jG = link("pivot_glissant", [0.4, 0], [0, 0]);
 
+void g;
 const crank = d.solids.find((s) => s.jointIds.includes(jO) && s.jointIds.includes(jB))!;
-const slider = d.solids.find((s) => s.jointIds.includes(jS) && s.jointIds.includes(jC))!;
+const rod = d.solids.find((s) => s.jointIds.includes(jB) && s.jointIds.includes(jG))!;
 d.motor = { solid: crank.id, omega: 2 * Math.PI, theta0: solidFrame(crank, d).theta };
-d.solids = d.solids.map((s) => (s.id === slider.id ? { ...s, mass: 0.5, load: { point: jS, fx: 0, fy: -50, M: 0 } } : s));
+d.solids = d.solids.map((s) => (s.id === rod.id ? { ...s, load: { point: jG, fx: 0, fy: -50, M: 0 } } : s));
 
 const bd = toBackendDiagram(d);
 writeFileSync("/tmp/slidercrank-backend.json", JSON.stringify(bd));
-console.log("solides:", bd.bodies.length, "liaisons:", bd.joints.length, "moteur:", bd.motor?.body, "charges:", bd.external_loads?.length);
+console.log("solides:", bd.bodies.length, "liaisons:", bd.joints.map((j: any) => j.type).join(","), "moteur:", bd.motor?.body, "charges:", bd.external_loads?.length);
 console.log("OK conversion écrite dans /tmp/slidercrank-backend.json");

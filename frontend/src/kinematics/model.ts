@@ -1,5 +1,5 @@
 export type Vec = [number, number];
-export type JointType = "revolute" | "prismatic" | "fixed" | "motor_linear";
+export type JointType = "revolute" | "prismatic" | "pivot_glissant" | "fixed" | "motor_linear";
 
 export type JointNode = {
   id: string;
@@ -63,6 +63,19 @@ export const assignJointToSolid = (d: Diagram, jointId: string, solidId: string)
   if (j.sideA === solidId || j.sideB === solidId) return d;
   if (j.sideA !== null && j.sideB !== null) return d;
   const nj: JointNode = j.sideA === null ? { ...j, sideA: solidId } : { ...j, sideB: solidId };
+  return {
+    ...d,
+    joints: d.joints.map((x) => (x.id === jointId ? nj : x)),
+    solids: d.solids.map((s) => (s.id === solidId ? { ...s, jointIds: [...s.jointIds, jointId] } : s)),
+  };
+};
+
+export const assignJointSide = (d: Diagram, jointId: string, solidId: string, side: "A" | "B"): Diagram => {
+  const j = d.joints.find((x) => x.id === jointId);
+  if (!j || !d.solids.find((x) => x.id === solidId)) return d;
+  const cur = side === "A" ? j.sideA : j.sideB;
+  if (cur !== null) return d;
+  const nj: JointNode = side === "A" ? { ...j, sideA: solidId } : { ...j, sideB: solidId };
   return {
     ...d,
     joints: d.joints.map((x) => (x.id === jointId ? nj : x)),

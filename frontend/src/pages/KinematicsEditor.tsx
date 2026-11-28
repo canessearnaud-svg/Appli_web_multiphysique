@@ -8,7 +8,7 @@ import {
   JointType,
   Solid,
   Vec,
-  assignJointToSolid,
+  assignJointSide,
   emptyDiagram,
   linkNewSolid,
   plantGround,
@@ -23,6 +23,7 @@ import {
 const JOINT_LABEL: Record<JointType, string> = {
   revolute: "Pivot",
   prismatic: "Glissière",
+  pivot_glissant: "Pivot glissant",
   fixed: "Encastrement",
   motor_linear: "Moteur linéaire (glissière motrice)",
 };
@@ -32,10 +33,11 @@ const BLUE = "#1f6fb2";
 
 type PalType = JointType | "bati";
 const PALETTE: { type: PalType; label: string; hint: string }[] = [
-  { type: "bati", label: "Bâti", hint: "Pièce fixe (solide 0). Tire une liaison dessus pour l'y attacher." },
-  { type: "revolute", label: "Pivot", hint: "1 rotation. Tire cette liaison vers une autre liaison pour créer une barre (solide)." },
-  { type: "prismatic", label: "Glissière", hint: "1 translation. L'axe se règle dans le panneau de la liaison." },
-  { type: "fixed", label: "Encastrement", hint: "0 degré de liberté : les deux solides ne font plus qu'un." },
+  { type: "bati", label: "Bâti", hint: "Pièce fixe (solide 0). Tire une ancre de liaison dessus pour l'y attacher." },
+  { type: "revolute", label: "Pivot", hint: "1 rotation. Ancres : centre bleu (côté A) + anneau rouge (côté B)." },
+  { type: "prismatic", label: "Glissière", hint: "1 translation, pas de rotation relative. Ancres : ligne d'axe bleue + bloc rouge. Axe réglable dans le panneau." },
+  { type: "pivot_glissant", label: "Pivot glissant", hint: "Rotation + translation selon l'axe (ex. bielle dans un guidage fixe) — idéal pour la bielle-manivelle. Ancres : ligne bleue + bloc rouge." },
+  { type: "fixed", label: "Encastrement", hint: "0 degré de liberté. Ancres : moitié bleue + moitié rouge." },
 ];
 
 const PalIcon = ({ type }: { type: PalType }) => (
@@ -46,24 +48,35 @@ const PalIcon = ({ type }: { type: PalType }) => (
         <path d="M -14 -5 L -18 5 M -6 -5 L -10 5 M 2 -5 L -2 5 M 10 -5 L 6 5 M 16 -5 L 12 5" strokeWidth={1.2} fill="none" />
       </g>
     )}
-    {type === "revolute" && <circle cx={0} cy={0} r={9} fill="#fff" stroke={RED} strokeWidth={2.5} />}
+    {type === "revolute" && (
+      <g>
+        <circle cx={0} cy={0} r={9} fill="#fff" stroke={RED} strokeWidth={2.5} />
+        <circle cx={0} cy={0} r={3.5} fill={BLUE} />
+      </g>
+    )}
     {type === "prismatic" && (
       <g>
+        <line x1={-18} y1={0} x2={18} y2={0} stroke={BLUE} strokeWidth={2.5} />
         <rect x={-8} y={-8} width={16} height={16} fill="#fff" stroke={RED} strokeWidth={2.5} />
-        <path d="M -8 -8 L 8 8 M 8 -8 L -8 8" stroke={BLUE} strokeWidth={2} fill="none" />
+      </g>
+    )}
+    {type === "pivot_glissant" && (
+      <g>
+        <line x1={-18} y1={0} x2={8} y2={0} stroke={BLUE} strokeWidth={2.5} />
+        <rect x={2} y={-8} width={16} height={16} fill="#fff" stroke={RED} strokeWidth={2.5} />
       </g>
     )}
     {type === "fixed" && (
       <g>
-        <rect x={-8} y={-8} width={16} height={16} fill={RED} />
-        <path d="M -8 0 L 0 -8 M -8 8 L 8 -8 M 0 8 L 8 0" stroke="#fff" strokeWidth={1.2} fill="none" />
+        <rect x={-8} y={-8} width={8} height={16} fill={BLUE} />
+        <rect x={0} y={-8} width={8} height={16} fill={RED} />
+        <rect x={-8} y={-8} width={16} height={16} fill="none" stroke="#333" strokeWidth={1.5} />
       </g>
     )}
     {type === "motor_linear" && (
       <g>
+        <line x1={-18} y1={0} x2={18} y2={0} stroke="#2ca02c" strokeWidth={2.5} />
         <rect x={-8} y={-8} width={16} height={16} fill="#e6f4e6" stroke={RED} strokeWidth={2.5} />
-        <path d="M -8 -8 L 8 8 M 8 -8 L -8 8" stroke={BLUE} strokeWidth={2} fill="none" />
-        <path d="M -14 0 L 14 0" stroke="#2ca02c" strokeWidth={2.5} />
       </g>
     )}
   </svg>
@@ -91,7 +104,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
   const [backendDiag, setBackendDiag] = useState<any>(null);
   const [dragTo, setDragTo] = useState<Vec | null>(null);
   const [palPos, setPalPos] = useState<{ cx: number; cy: number } | null>(null);
-  const drag = useRef<{ jointId: string; moved: boolean } | null>(null);
+  const drag = useRef<{ jointId: string; side: "A" | "B"; moved: boolean } | null>(null);
   const pan = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const palDragRef = useRef<PalType | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -246,12 +259,34 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     return null;
   };
 
+  const solidColorOf = (id: string): string => {
+    const i = diagram.solids.findIndex((s) => s.id === id);
+    if (i < 0) return "#888";
+    return diagram.solids[i].grounded ? "#888" : SOLID_COLORS[i % SOLID_COLORS.length];
+  };
+
+  const partOf = (j: JointNode, w: Vec): "A" | "B" => {
+    const [wx, wy] = jointWorld(j);
+    const s = view.s;
+    const d = Math.hypot(w[0] - wx, w[1] - wy);
+    if (j.type === "revolute") return d < 5 / s ? "A" : "B";
+    if (j.type === "fixed") return w[0] < wx ? "A" : "B";
+    const ang = (j.axisDeg * Math.PI) / 180;
+    const rel = [w[0] - wx, w[1] - wy];
+    const along = rel[0] * Math.cos(ang) + rel[1] * Math.sin(ang);
+    const perp = -rel[0] * Math.sin(ang) + rel[1] * Math.cos(ang);
+    const half = 9 / s;
+    if (Math.abs(along) < half && Math.abs(perp) < half) return "B";
+    if (Math.abs(perp) < 4 / s && Math.abs(along) < 24 / s) return "A";
+    return "B";
+  };
+
   const onDown = (e: React.PointerEvent<SVGSVGElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const w = toWorldXY(e);
     const j = pickJoint(w);
     if (j) {
-      drag.current = { jointId: j.id, moved: false };
+      drag.current = { jointId: j.id, side: partOf(j, w), moved: false };
       setSel({ kind: "joint", id: j.id });
       return;
     }
@@ -283,6 +318,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const w = toWorldXY(e);
     if (drag.current) {
       const id = drag.current.jointId;
+      const side = drag.current.side;
       const moved = drag.current.moved;
       drag.current = null;
       setDragTo(null);
@@ -307,8 +343,9 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           setMsg("Cette liaison a déjà ses 2 solides — tu ne peux plus l'attacher ailleurs.");
           return;
         }
-        setDiagram((d) => assignJointToSolid(d, id, s.id));
-        setMsg(`Liaison attachée à « ${s.name} »${s.grounded ? " (bâti)" : ""}.`);
+        const freeSide = side === "A" && j.sideA === null ? "A" : side === "B" && j.sideB === null ? "B" : j.sideA === null ? "A" : "B";
+        setDiagram((d) => assignJointSide(d, id, s.id, freeSide));
+        setMsg(`Ancre ${freeSide === "A" ? "bleue" : "rouge"} attachée à « ${s.name} »${s.grounded ? " (bâti)" : ""}.`);
         return;
       }
       const ws = snap(w);
@@ -399,32 +436,40 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
   const motorSide = motorSideId ? diagram.solids.find((s) => s.id === motorSideId) : null;
 
   const jointIcon = (j: JointNode, X: number, Y: number, selJ: boolean) => {
+    const colA = j.sideA ? solidColorOf(j.sideA) : BLUE;
+    const colB = j.sideB ? solidColorOf(j.sideB) : RED;
     if (j.type === "revolute")
       return (
         <g key={j.id}>
-          {selJ && <circle cx={X} cy={Y} r={11} fill="none" stroke={RED} strokeWidth={1.5} strokeDasharray="3 3" />}
-          <circle cx={X} cy={Y} r={7} fill="#fff" stroke={RED} strokeWidth={selJ ? 3 : 2.5} />
-          <circle cx={X} cy={Y} r={2.5} fill={RED} />
+          {selJ && <circle cx={X} cy={Y} r={13} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          <circle cx={X} cy={Y} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
+          <circle cx={X} cy={Y} r={3.5} fill={colA} />
         </g>
       );
     if (j.type === "fixed")
       return (
         <g key={j.id}>
-          {selJ && <rect x={X - 11} y={Y - 11} width={22} height={22} fill="none" stroke={RED} strokeWidth={1.5} strokeDasharray="3 3" />}
-          <rect x={X - 7} y={Y - 7} width={14} height={14} fill={RED} />
-          <path d={`M ${X - 7} ${Y} L ${X} ${Y - 7} M ${X - 7} ${Y + 7} L ${X + 7} ${Y - 7} M ${X} ${Y + 7} L ${X + 7} ${Y}`} stroke="#fff" strokeWidth={1.2} fill="none" />
+          {selJ && <rect x={X - 12} y={Y - 12} width={24} height={24} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          <rect x={X - 8} y={Y - 8} width={8} height={16} fill={colA} />
+          <rect x={X} y={Y - 8} width={8} height={16} fill={colB} />
+          <rect x={X - 8} y={Y - 8} width={16} height={16} fill="none" stroke="#333" strokeWidth={1.5} />
         </g>
       );
     const ang = (j.axisDeg * Math.PI) / 180;
-    const ddx = Math.cos(ang) * 18;
-    const ddy = -Math.sin(ang) * 18;
-    const stroke = j.type === "motor_linear" ? "#2ca02c" : BLUE;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const L = 20;
+    const dx = ca * L;
+    const dy = -sa * L;
+    const off = j.type === "pivot_glissant" ? 9 : 0;
+    const cxr = X + ca * off;
+    const cyr = Y - sa * off;
+    const colAxis = j.type === "motor_linear" ? "#2ca02c" : colA;
     return (
       <g key={j.id}>
-        {selJ && <rect x={X - 11} y={Y - 11} width={22} height={22} fill="none" stroke={RED} strokeWidth={1.5} strokeDasharray="3 3" />}
-        <line x1={X - ddx} y1={Y - ddy} x2={X + ddx} y2={Y + ddy} stroke={stroke} strokeWidth={2} />
-        <rect x={X - 7} y={Y - 7} width={14} height={14} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={RED} strokeWidth={selJ ? 3 : 2.5} />
-        <path d={`M ${X - 7} ${Y - 7} L ${X + 7} ${Y + 7} M ${X + 7} ${Y - 7} L ${X - 7} ${Y + 7}`} stroke={BLUE} strokeWidth={1.8} fill="none" />
+        {selJ && <circle cx={X} cy={Y} r={14} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+        <line x1={X - dx} y1={Y - dy} x2={X + dx} y2={Y + dy} stroke={colAxis} strokeWidth={selJ ? 3 : 2.5} />
+        <rect x={cxr - 8} y={cyr - 8} width={16} height={16} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
       </g>
     );
   };
@@ -480,14 +525,16 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           <div style={{ marginTop: 8, fontSize: 12, color: "#555" }}>
             <div><strong>Méthode :</strong></div>
             <div>1) glisser le <strong>BÂTI</strong> sur le canevas,</div>
-            <div>2) glisser des <strong>liaisons</strong> (position exacte),</div>
-            <div>3) <strong>tirer une liaison vers une autre</strong></div>
+            <div>2) glisser des <strong>liaisons</strong> (le centre se pose à l'endroit lâché),</div>
+            <div>3) chaque liaison a <strong>2 ancres colorées</strong> :</div>
+            <div><span style={{ color: BLUE }}>■ bleue = côté A</span>, <span style={{ color: RED }}>■ rouge = côté B</span></div>
+            <div>4) <strong>tirer une ancre vers une autre liaison</strong></div>
             <div>→ crée la barre (solide) entre les deux,</div>
-            <div>4) tirer une liaison vers le <strong>BÂTI</strong></div>
-            <div>ou une barre → l'y attacher,</div>
-            <div>5) tirer une liaison sur le vide → la déplacer,</div>
-            <div>6) clic sur une liaison / un solide → panneau.</div>
-            <div style={{ marginTop: 4 }}>Symboles NF EN ISO 3952 (comme schémacinématique.com).</div>
+            <div>5) tirer une ancre vers le <strong>BÂTI</strong> ou une barre</div>
+            <div>→ attache ce côté de la liaison à ce solide,</div>
+            <div>6) tirer une liaison sur le vide → la déplacer,</div>
+            <div>7) clic sur une liaison / un solide → panneau.</div>
+            <div style={{ marginTop: 4 }}>Symboles NF EN ISO 3952, axe dans le plan XY (comme schémacinématique.com).</div>
           </div>
         </div>
 
@@ -563,7 +610,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
               <div><strong>{JOINT_LABEL[selJoint.type]}</strong> ({selJoint.id.slice(0, 5)})</div>
               <label>x (m) <input style={inputStyle} type="number" step={0.005} value={+selJoint.x.toFixed(4)} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, x: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
               <label>y (m) <input style={inputStyle} type="number" step={0.005} value={+selJoint.y.toFixed(4)} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, y: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
-              {(selJoint.type === "prismatic" || selJoint.type === "motor_linear") && (
+              {(selJoint.type === "prismatic" || selJoint.type === "pivot_glissant" || selJoint.type === "motor_linear") && (
                 <label>axe (°) <input style={inputStyle} type="number" value={selJoint.axisDeg} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, axisDeg: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
               )}
               {selJoint.type === "motor_linear" && (
@@ -576,7 +623,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
                 solides : {solidName(selJoint.sideA)} ↔ {solidName(selJoint.sideB)}
               </div>
               <div style={{ color: "#777", fontSize: 12 }}>
-                Glisse cette liaison vers une autre liaison (barre neuve), vers le BÂTI ou une barre (attacher), ou sur le vide (déplacer).
+                Tire l'ancre <span style={{ color: BLUE }}>bleue (A)</span> ou <span style={{ color: RED }}>rouge (B)</span> vers une autre liaison (barre neuve), vers le BÂTI ou une barre (attacher ce côté), ou sur le vide (déplacer la liaison).
               </div>
               {motorSide && !motorSide.grounded && (
                 <button

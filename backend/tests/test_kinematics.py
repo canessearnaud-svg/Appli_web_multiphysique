@@ -320,3 +320,44 @@ def test_analyze_warns_without_ground():
     }
     s = kin.analyze_structure(data)
     assert any("bâti" in a.lower() for a in s["anomalies"])
+
+
+def _slider_crank_pivot_glissant_dict(crank=0.15, rod=0.25):
+    return {
+        "bodies": [
+            {"id": "g", "grounded": True, "x": 0, "y": 0, "theta": 0, "points": {"O": [0, 0], "B": [crank + rod, 0]}},
+            {"id": "c", "x": 0, "y": 0, "theta": 0, "points": {"O": [0, 0], "A": [crank, 0]}, "mass": 1.0, "inertia": 0.01},
+            {"id": "r", "x": crank, "y": 0, "theta": 0, "points": {"A": [0, 0], "B": [rod, 0]}, "mass": 1.0, "inertia": 0.01},
+        ],
+        "joints": [
+            {"type": "revolute", "a": "g", "la": "O", "b": "c", "lb": "O", "node": "j1"},
+            {"type": "revolute", "a": "c", "la": "A", "b": "r", "lb": "A", "node": "j2"},
+            {"type": "pivot_glissant", "a": "r", "la": "B", "b": "g", "lb": "B", "axisDeg": 0, "node": "j3"},
+        ],
+        "motor": {"body": "c", "omega": 2 * np.pi, "theta0": 0.0},
+    }
+
+
+def test_pivot_glissant_slider_crank_ok():
+    data = _slider_crank_pivot_glissant_dict()
+    s = kin.analyze_structure(data)
+    assert s["mobilite"] == 1 and s["hyperstatisme"] == 0 and s["n_drivers"] == 1
+    assert s["somme_contraintes"] == 5
+    assert not s["anomalies"]
+    res = kin.run_mechanism(data, steps=180)
+    assert res["ok"] is True, res.get("error")
+    assert res["max_residual"] < 1e-8
+    rod = [b for b in res["bodies"] if b["id"] == "r"][0]
+    bx = []
+    for q in rod["qs"]:
+        th = q[2]
+        bx.append(q[0] + rod["points"]["B"][0] * np.cos(th) - rod["points"]["B"][1] * np.sin(th))
+    assert max(bx) - min(bx) > 0.1
+    j3 = [r for r in kin.run_mechanism(data, mode="statics")["reactions"] if r["kind"] == "pivot_glissant"]
+    assert len(j3) == 1 and "F" in j3[0]
+
+
+def test_pivot_glissant_blocked_gives_hint():
+    res = kin.run_mechanism(_slider_crank_pivot_glissant_dict(crank=0.30, rod=0.25), steps=30)
+    assert res["ok"] is False
+    assert "manivelle" in res["error"]
