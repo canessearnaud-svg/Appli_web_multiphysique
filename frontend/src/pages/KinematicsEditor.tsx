@@ -38,7 +38,7 @@ const JOINT_LABEL: Record<JointType, string> = {
 };
 const SOLID_COLORS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#8c564b"];
 const RED = "#c8413b";
-const BUILD = "2026-11-28 23:05 (rail côté BÂTI, couleurs par solide)";
+const BUILD = "2026-11-28 23:25 (rail toujours visible au-dessus du bloc)";
 const BLUE = "#1f6fb2";
 
 type PalType = JointType | "bati";
@@ -786,8 +786,8 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         {selJ && <circle cx={LX} cy={LY} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
         {j.type === "pivot_glissant" ? (
           <>
-            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={lineCol} strokeWidth={selJ ? 3 : 2.5} />
             <circle cx={BX} cy={BY} r={8} fill="#fff" stroke={blockCol} strokeWidth={selJ ? 3.5 : 3} />
+            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={lineCol} strokeWidth={selJ ? 3 : 2.5} />
             <circle cx={BX} cy={BY} r={3} fill={lineCol} />
           </>
         ) : j.type === "appui_plan" ? (
@@ -797,13 +797,13 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           </>
         ) : j.type === "ponctuelle" ? (
           <>
-            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={lineCol} strokeWidth={selJ ? 3 : 2.5} />
             <circle cx={BX} cy={BY - 9} r={8} fill="#fff" stroke={blockCol} strokeWidth={selJ ? 3.5 : 3} />
+            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={lineCol} strokeWidth={selJ ? 3 : 2.5} />
           </>
         ) : (
           <>
-            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={j.type === "motor_linear" ? "#2ca02c" : lineCol} strokeWidth={selJ ? 3 : 2.5} />
             <rect x={BX - 8} y={BY - 8} width={16} height={16} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={blockCol} strokeWidth={selJ ? 3.5 : 3} />
+            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={j.type === "motor_linear" ? "#2ca02c" : lineCol} strokeWidth={selJ ? 3 : 2.5} />
           </>
         )}
       </g>
