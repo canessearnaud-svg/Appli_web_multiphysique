@@ -440,3 +440,32 @@ def test_analyze_flags_z_orientation_as_non_planar():
     data["joints"][3]["orient"] = "X"
     s = kin.analyze_structure(data)
     assert not any("Z" in a for a in s["anomalies"])
+
+
+def test_prismatic_keeps_drawn_relative_angle():
+    import json, math
+    data = {
+        "bodies": [
+            {"id": "g", "grounded": True, "x": 0, "y": 0, "theta": 0, "points": {"O": [0, 0], "S": [0, 0.5]}},
+            {"id": "c", "x": 0, "y": 0, "theta": math.pi / 2, "points": {"O": [0, 0], "A": [0.0, 0.11885]}, "mass": 1.0, "inertia": 0.01},
+            {"id": "r", "x": 0, "y": 0.11885, "theta": 0, "points": {"A": [0, 0], "B": [0.2, 0.16]}, "mass": 1.0, "inertia": 0.01},
+            {"id": "s", "x": 0, "y": 0.3, "theta": math.pi / 2, "points": {"B": [0, 0], "C": [0.2, 0]}, "mass": 0.5, "inertia": 0.0},
+        ],
+        "joints": [
+            {"type": "revolute", "a": "g", "la": "O", "b": "c", "lb": "O", "node": "j1"},
+            {"type": "revolute", "a": "c", "la": "A", "b": "r", "lb": "A", "node": "j2"},
+            {"type": "revolute", "a": "r", "la": "B", "b": "s", "lb": "B", "node": "j3"},
+            {"type": "prismatic", "a": "s", "la": "C", "b": "g", "lb": "S", "axisDeg": 90, "orient": "Y", "node": "j4"},
+        ],
+        "motor": {"body": "c", "omega": 2 * math.pi, "theta0": math.pi / 2},
+    }
+    s = kin.analyze_structure(data)
+    assert s["mobilite"] == 1 and s["hyperstatisme"] == 0 and not s["anomalies"]
+    res = kin.run_mechanism(data, steps=240)
+    assert res["ok"] is True, res.get("error")
+    assert res["max_residual"] < 1e-8
+    slider = [b for b in res["bodies"] if b["id"] == "s"][0]
+    assert all(abs(q[2] - math.pi / 2) < 1e-9 for q in slider["qs"])
+    bx = [q[0] for q in slider["qs"]]
+    assert max(bx) - min(bx) < 1e-8
+    assert max(q[1] for q in slider["qs"]) - min(q[1] for q in slider["qs"]) > 0.1

@@ -96,7 +96,7 @@ class Mechanism:
                     (j["a"], np.array([-nrm[0], -nrm[1], -float(nrm @ da)])),
                     (j["b"], np.array([nrm[0], nrm[1], float(nrm @ db)]))]))
                 if kind in ("prismatic", "motor_linear"):
-                    rows.append((j["b"].q[2] - j["a"].q[2],
+                    rows.append((j["b"].q[2] - j["a"].q[2] - j.get("d0", 0.0),
                                  [(j["a"], np.array([0.0, 0.0, -1.0])), (j["b"], np.array([0.0, 0.0, 1.0]))]))
                 if kind == "motor_linear":
                     s = float(ax * (pb[0] - pa[0]) + ay * (pb[1] - pa[1]))
@@ -404,7 +404,8 @@ def mechanism_from_dict(data):
         elif j["type"] in ("prismatic", "motor_linear", "pivot_glissant", "appui_plan", "ponctuelle"):
             ang = np.deg2rad(j.get("axisDeg", 0.0))
             jj = {"type": j["type"], "a": a, "la": j["la"], "b": b, "lb": j["lb"],
-                  "axis": (np.cos(ang), np.sin(ang)), "node": j.get("node")}
+                  "axis": (np.cos(ang), np.sin(ang)), "node": j.get("node"),
+                  "d0": float(b.q[2] - a.q[2])}
             if j["type"] == "motor_linear":
                 jj["s0"] = j.get("s0", 0.0)
                 jj["v"] = j.get("v", 0.0)
