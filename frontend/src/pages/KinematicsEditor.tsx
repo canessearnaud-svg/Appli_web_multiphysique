@@ -10,6 +10,7 @@ import {
   Orient,
   Vec,
   assignJointSide,
+  detachJointSide,
   defaultOrient,
   emptyDiagram,
   linkNewSolid,
@@ -38,12 +39,13 @@ const JOINT_LABEL: Record<JointType, string> = {
 };
 const SOLID_COLORS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#8c564b"];
 const RED = "#c8413b";
-const BUILD = "2026-11-28 23:25 (rail toujours visible au-dessus du bloc)";
+const BUILD = "2026-11-28 23:45 (ancres A/B toujours visibles + saisissables, aucun côté imposé, outil Solide neuf, détacher/rattacher)";
 const BLUE = "#1f6fb2";
 
-type PalType = JointType | "bati";
+type PalType = JointType | "bati" | "solid";
 const PALETTE: { type: PalType; label: string; hint: string }[] = [
   { type: "bati", label: "Bâti", hint: "Pièce fixe (solide 0). Tire une ancre de liaison dessus pour l'y attacher." },
+  { type: "solid", label: "Solide (neuf)", hint: "Crée un solide vide (point coloré) — tire ensuite les ancres bleu/rouge des liaisons dessus pour l'y relier." },
   { type: "revolute", label: "Pivot", hint: "1 rotation. Ancres : centre bleu (côté A) + anneau rouge (côté B)." },
   { type: "prismatic", label: "Glissière", hint: "1 translation, pas de rotation relative. Ancres : ligne d'axe bleue + bloc rouge. Axe réglable dans le panneau." },
   { type: "pivot_glissant", label: "Pivot glissant", hint: "Rotation + translation selon l'axe (bielle-manivelle). Symbole ISO : cercle sur la ligne d'axe. Ancres : centre bleu + cercle rouge." },
@@ -60,6 +62,9 @@ const PalIcon = ({ type, orient }: { type: PalType; orient?: Orient }) => {
   const o = orient ?? defaultOrient(type as JointType);
   return (
   <svg viewBox="-20 -14 40 28" width={46} height={32}>
+    {type === "solid" && (
+      <rect x={-14} y={-4} width={28} height={8} rx={3} fill="#1f77b4" stroke="#0d3c61" strokeWidth={1.5} />
+    )}
     {type === "bati" && (
       <g stroke="#888" strokeLinecap="round">
         <line x1={-18} y1={-5} x2={18} y2={-5} strokeWidth={2.5} />
@@ -272,6 +277,11 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         if (t === "bati") {
           setDiagram((d) => plantGround(d, w));
           setMsg(`Bâti planté en (${w[0].toFixed(3)}, ${w[1].toFixed(3)}) — tire une liaison dessus pour l'y attacher.`);
+        } else if (t === "solid") {
+          const sid = uid();
+          setDiagram((d) => ({ ...d, solids: [...d.solids, { id: sid, name: "Solide-" + sid.slice(0, 3), grounded: false, jointIds: [], origin: [w[0], w[1]] }] }));
+          setSel({ kind: "solid", id: sid });
+          setMsg("Solide créé — tire les ancres (points bleu/rouge) des liaisons dessus pour l'y relier.");
         } else {
           const id = uid();
           const o0 = orientRef.current;
@@ -402,19 +412,22 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     return diagram.solids[i].grounded ? "#888" : SOLID_COLORS[i % SOLID_COLORS.length];
   };
 
-  const lineSideOf = (j: JointNode): "A" | "B" => {
-    const gA = j.sideA === diagram.groundId;
-    const gB = j.sideB === diagram.groundId;
-    if (j.type === "motor_linear") return gA || gB ? (gA ? "B" : "A") : "A";
-    return gA ? "A" : gB ? "B" : "A";
+  const anchorHandles = (j: JointNode): { ha: Vec; hb: Vec } => {
+    const { pa, pb } = jointAnchors(j);
+    const s = view.s;
+    if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) * s < 10) return { ha: pa, hb: [pb[0] + 8 / s, pb[1] - 8 / s] };
+    return { ha: pa, hb: pb };
   };
 
   const partOf = (j: JointNode, w: Vec): "A" | "B" => {
-    const [wx, wy] = jointWorld(j);
     const s = view.s;
+    const { ha, hb } = anchorHandles(j);
+    if (Math.hypot(w[0] - ha[0], w[1] - ha[1]) < 6 / s) return "A";
+    if (Math.hypot(w[0] - hb[0], w[1] - hb[1]) < 6 / s) return "B";
+    const [wx, wy] = jointWorld(j);
     const d = Math.hypot(w[0] - wx, w[1] - wy);
     if (j.type === "revolute") return d < 5 / s ? "A" : "B";
-    if (j.type === "pivot_glissant") return d < 8 / s ? (lineSideOf(j) === "A" ? "B" : "A") : lineSideOf(j);
+    if (j.type === "pivot_glissant") return d < 8 / s ? "B" : "A";
     if (j.type === "fixed") return w[0] < wx ? "A" : "B";
     const ang = (j.axisDeg * Math.PI) / 180;
     const rel = [w[0] - wx, w[1] - wy];
@@ -425,16 +438,14 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     if (j.type === "roue_cremaillere") return a > 4 / s && a < 22 / s && Math.abs(b) < 8 / s ? "B" : "A";
     if (j.type === "appui_plan") return b > 0 ? "A" : "B";
     if (j.type === "ponctuelle") {
-      const ls = lineSideOf(j);
-      if (Math.hypot(a, b + 9 / s) < 9 / s) return ls === "A" ? "B" : "A";
-      if (Math.abs(b) < 4 / s && Math.abs(a) < 24 / s) return ls;
-      return ls === "A" ? "B" : "A";
+      if (Math.hypot(a, b + 9 / s) < 9 / s) return "B";
+      if (Math.abs(b) < 4 / s && Math.abs(a) < 24 / s) return "A";
+      return "A";
     }
     const half = 9 / s;
-    const ls = lineSideOf(j);
-    if (Math.abs(a) < half && Math.abs(b) < half) return ls === "A" ? "B" : "A";
-    if (Math.abs(b) < 4 / s && Math.abs(a) < 24 / s) return ls;
-    return ls === "A" ? "B" : "A";
+    if (Math.abs(a) < half && Math.abs(b) < half) return "B";
+    if (Math.abs(b) < 4 / s && Math.abs(a) < 24 / s) return "A";
+    return "A";
   };
 
   const onDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -686,15 +697,12 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const OY = sy(an.pb[1]);
     const MX = (AX + OX) / 2;
     const MY = (AY + OY) / 2;
-    const ls = lineSideOf(j);
-    const lineAn = ls === "A" ? an.pa : an.pb;
-    const blockAn = ls === "A" ? an.pb : an.pa;
-    const LX = sx(lineAn[0]);
-    const LY = sy(lineAn[1]);
-    const BX = sx(blockAn[0]);
-    const BY = sy(blockAn[1]);
-    const lineCol = ls === "A" ? colA : colB;
-    const blockCol = ls === "A" ? colB : colA;
+    const LX = sx(an.pa[0]);
+    const LY = sy(an.pa[1]);
+    const BX = sx(an.pb[0]);
+    const BY = sy(an.pb[1]);
+    const lineCol = colA;
+    const blockCol = colB;
     const o = j.orient ?? defaultOrient(j.type);
     const ring = selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />;
     if (j.type === "revolute") {
@@ -768,7 +776,6 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           <path d={`M ${OX - 4} ${OY + 7} L ${OX - 4} ${OY + 11} M ${OX} ${OY + 7} L ${OX} ${OY + 11} M ${OX + 4} ${OY + 7} L ${OX + 4} ${OY + 11}`} stroke={colB} strokeWidth={1.5} fill="none" transform={`rotate(${-j.axisDeg} ${OX} ${OY})`} />
         </g>
       );
-    const colAxis = j.type === "motor_linear" ? "#2ca02c" : colA;
     if (o === "Z")
       return (
         <g key={j.id}>
@@ -898,12 +905,12 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
             <div><strong>Méthode :</strong></div>
             <div>1) glisser le <strong>BÂTI</strong> sur le canevas,</div>
             <div>2) glisser des <strong>liaisons</strong> (le centre se pose à l'endroit lâché),</div>
-            <div>3) chaque liaison a <strong>2 ancres colorées</strong> :</div>
-            <div><span style={{ color: BLUE }}>■ bleue = côté A</span>, <span style={{ color: RED }}>■ rouge = côté B</span></div>
-            <div>(glissière/pivot glissant : la ligne d'axe (rail) est dessinée</div>
-            <div>du côté BÂTI si la liaison y est accrochée → rail fixe,</div>
-            <div>et le bloc (coulisseau) coulisse dessus, chacun avec la</div>
-            <div>couleur de son solide ; vérin : le bloc (corps) au BÂTI reste fixe)</div>
+            <div>3) chaque liaison a <strong>2 ancres visibles</strong> :</div>
+            <div><span style={{ color: BLUE }}>● bleu = côté A</span>, <span style={{ color: RED }}>● rouge = côté B</span></div>
+            <div>(glissière : A = rail/ligne, B = bloc ; pivot : A = centre,</div>
+            <div>B = anneau) — tu choisis librement quel ancre va où</div>
+            <div>Chaque partie du symbole suit SON ancre (A ou B) à</div>
+            <div>l'animation : celle que tu mets au BÂTI reste fixe.</div>
             <div>4) <strong>tirer une ancre vers une autre liaison</strong></div>
             <div>→ crée la barre (solide) entre les deux,</div>
             <div>5) tirer une ancre vers le <strong>BÂTI</strong> (trait hachuré)</div>
@@ -980,15 +987,12 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           })()}
           {diagram.joints.map((j) => {
             const an = jointAnchors(j);
+            const { ha, hb } = anchorHandles(j);
             return (
               <g key={j.id}>
                 {jointIcon(j, an, sel?.kind === "joint" && sel.id === j.id)}
-                {frame !== null && sel?.kind === "joint" && sel.id === j.id && (
-                  <>
-                    <circle cx={sx(an.pa[0])} cy={sy(an.pa[1])} r={3.2} fill={BLUE} stroke="#fff" strokeWidth={1} />
-                    <circle cx={sx(an.pb[0])} cy={sy(an.pb[1])} r={3.2} fill={RED} stroke="#fff" strokeWidth={1} />
-                  </>
-                )}
+                <circle cx={sx(ha[0])} cy={sy(ha[1])} r={4.5} fill={BLUE} stroke="#fff" strokeWidth={1.2} style={{ cursor: "grab" }} />
+                <circle cx={sx(hb[0])} cy={sy(hb[1])} r={4.5} fill={RED} stroke="#fff" strokeWidth={1.2} style={{ cursor: "grab" }} />
               </g>
             );
           })}
@@ -1018,6 +1022,12 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
               )}
               <div style={{ color: "#777" }}>
                 solides : {solidName(selJoint.sideA)} ↔ {solidName(selJoint.sideB)}
+              </div>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+                <span style={{ color: BLUE }}>● A : {solidName(selJoint.sideA)}</span>
+                {selJoint.sideA && <button onClick={() => setDiagram((d) => detachJointSide(d, selJoint.id, "A"))}>✕ détacher A</button>}
+                <span style={{ color: RED }}>● B : {solidName(selJoint.sideB)}</span>
+                {selJoint.sideB && <button onClick={() => setDiagram((d) => detachJointSide(d, selJoint.id, "B"))}>✕ détacher B</button>}
               </div>
               <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                 orientation :

@@ -91,6 +91,18 @@ export const assignJointSide = (d: Diagram, jointId: string, solidId: string, si
   };
 };
 
+export const detachJointSide = (d: Diagram, jointId: string, side: "A" | "B"): Diagram => {
+  const j = d.joints.find((x) => x.id === jointId);
+  if (!j) return d;
+  const sid = side === "A" ? j.sideA : j.sideB;
+  if (!sid) return d;
+  return {
+    ...d,
+    joints: d.joints.map((x) => (x.id === jointId ? (side === "A" ? { ...x, sideA: null } : { ...x, sideB: null }) : x)),
+    solids: d.solids.map((s) => (s.id === sid ? { ...s, jointIds: s.jointIds.filter((id) => id !== jointId) } : s)),
+  };
+};
+
 export const linkNewSolid = (
   d: Diagram,
   aId: string,

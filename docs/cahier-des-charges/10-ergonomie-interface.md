@@ -36,9 +36,10 @@ Source : capture de l'éditeur en ligne + HTML. Objectif : une UI claire pour de
 - [x] **Orientation X/Y/Z ignorée au dépôt** : le clic sur un élément de palette réinitialisait l'orientation → corrigé (le sélecteur X/Y/Z s'applique au prochain dépôt)
 - [x] Anti-doublon des liaisons par solide (F40)
 - [x] Ancres par côté à l'animation (F41)
+- [x] Ancres A/B toujours visibles + saisissables, aucun côté imposé (bâti au choix de l'utilisateur), détacher/rattacher ✕ A/B, outil « Solide (neuf) » (F43)
 
 ## Règles d'ergonomie retenues
 - Une seule action par geste (glisser-déposer, tirer ancre→ancre/solide).
-- 2 ancres colorées par liaison (bleu A / rouge B), couleur = solide attaché.
+- 2 ancres colorées par liaison (bleu A / rouge B), **toujours visibles et saisissables**, couleur = solide attaché ; aucun côté imposé : l'utilisateur choisit quelle ancre va au bâti (rail/bloc de la glissière, axe/alésage du pivot…).
 - Messages explicites en français, blocage de la simulation si ancre orpheline.
 - Grille + snap 5 mm, coordonnées x/y éditables au panneau.
