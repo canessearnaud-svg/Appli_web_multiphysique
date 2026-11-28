@@ -103,6 +103,31 @@ export const detachJointSide = (d: Diagram, jointId: string, side: "A" | "B"): D
   };
 };
 
+export const swapJointSides = (d: Diagram, jointId: string): Diagram => {
+  const j = d.joints.find((x) => x.id === jointId);
+  if (!j) return d;
+  return { ...d, joints: d.joints.map((x) => (x.id === jointId ? { ...x, sideA: j.sideB, sideB: j.sideA } : x)) };
+};
+
+export const mergeSolidsAtFixed = (d: Diagram, jointId: string): Diagram => {
+  const j = d.joints.find((x) => x.id === jointId);
+  if (!j || j.type !== "fixed" || !j.sideA || !j.sideB) return d;
+  const a = d.solids.find((s) => s.id === j.sideA);
+  const b = d.solids.find((s) => s.id === j.sideB);
+  if (!a || !b || a.grounded || b.grounded) return d;
+  const keep = a.id;
+  const drop = b.id;
+  const remap = (sid: string | null) => (sid === drop ? keep : sid);
+  return {
+    ...d,
+    joints: d.joints.filter((x) => x.id !== jointId).map((x) => ({ ...x, sideA: remap(x.sideA), sideB: remap(x.sideB) })),
+    solids: d.solids
+      .filter((s) => s.id !== drop)
+      .map((s) => (s.id === keep ? { ...s, jointIds: [...new Set([...s.jointIds, ...b.jointIds])].filter((id) => id !== jointId) } : s)),
+    motor: d.motor ? { ...d.motor, solid: remap(d.motor.solid) ?? d.motor.solid } : d.motor,
+  };
+};
+
 export const linkNewSolid = (
   d: Diagram,
   aId: string,
