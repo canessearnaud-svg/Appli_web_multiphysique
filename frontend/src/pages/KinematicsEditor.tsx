@@ -38,6 +38,7 @@ const JOINT_LABEL: Record<JointType, string> = {
 };
 const SOLID_COLORS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#8c564b"];
 const RED = "#c8413b";
+const BUILD = "2026-11-28 23:05 (rail côté BÂTI, couleurs par solide)";
 const BLUE = "#1f6fb2";
 
 type PalType = JointType | "bati";
@@ -848,6 +849,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           <input type="file" accept="application/json,.json" onChange={importJson} style={{ display: "none" }} />
         </label>
         {msg && <span style={{ color: "#1f77b4" }}>{msg}</span>}
+        <span style={{ color: "#999", fontSize: 11 }}>build {BUILD}</span>
         {run && <span>Run #{run.id} : <strong>{run.status}</strong></span>}
       </div>
 
