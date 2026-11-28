@@ -79,7 +79,7 @@ export const linkNewSolid = (
   const b = d.joints.find((x) => x.id === bId);
   if (!a || !b || aId === bId) return { diagram: d, error: "Il faut deux liaisons différentes." };
   if ((a.sideA !== null && a.sideB !== null) || (b.sideA !== null && b.sideB !== null))
-    return { diagram: d, error: "Cette liaison a déjà ses 2 solides — utilise « ajouter au solide »." };
+    return { diagram: d, error: "Cette liaison a déjà ses 2 solides — tire plutôt la liaison sur une barre (solide) existante pour l'y attacher." };
   const sid = uid();
   const solid: Solid = { id: sid, name: "Solide-" + sid.slice(0, 3), grounded: false, jointIds: [aId, bId] };
   let out: Diagram = { ...d, solids: [...d.solids, solid] };
