@@ -571,9 +571,9 @@ def run_mechanism(data, steps=240, mode="dynamics", g=9.81):
     if not ok:
         has_slide = any(j.get("type") in ("prismatic", "motor_linear", "pivot_glissant") for j in data.get("joints", []))
         if has_slide:
-            hint = ("Piste glissière (ex. bielle-manivelle) : la manivelle doit être PLUS COURTE que la bielle, "
-                    "et l'axe de la glissière doit être bien orienté "
-                    "(axe = direction entre les 2 points d'accroche de la glissière).")
+            hint = ("Piste glissière / pivot glissant (ex. bielle-manivelle) : il faut manivelle + |décalage de l'axe "
+                    "par rapport au centre du pivot moteur| < bielle (si O et la glissière sont alignés : manivelle < bielle), "
+                    "et l'axe bien orienté (champ « axe (°) » de la liaison).")
         else:
             hint = ("Cause probable : la barre motrice ne peut pas faire un tour complet "
                     "(condition de Grashof : plus petite barre + plus grande < somme des deux autres). "

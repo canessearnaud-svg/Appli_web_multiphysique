@@ -14,11 +14,13 @@ import {
   plantGround,
   removeJoint,
   removeSolid,
+  sanitizeDiagram,
   solidFrame,
   toBackendDiagram,
   toWorldPoint,
   uid,
 } from "../kinematics/model";
+import { EXAMPLES, buildExample } from "../kinematics/examples";
 
 const JOINT_LABEL: Record<JointType, string> = {
   revolute: "Pivot",
@@ -99,24 +101,28 @@ const PalIcon = ({ type }: { type: PalType }) => (
     )}
     {type === "engrenage" && (
       <g strokeWidth={2.5}>
-        <line x1={-18} y1={5} x2={18} y2={5} stroke={BLUE} />
-        <line x1={-18} y1={5} x2={-18} y2={10} stroke={BLUE} /><line x1={18} y1={5} x2={18} y2={10} stroke={BLUE} />
-        <line x1={-18} y1={-5} x2={18} y2={-5} stroke={RED} />
-        <line x1={-18} y1={-5} x2={-18} y2={-10} stroke={RED} /><line x1={18} y1={-5} x2={18} y2={-10} stroke={RED} />
+        <line x1={-20} y1={0} x2={0} y2={0} stroke={BLUE} />
+        <line x1={-20} y1={-4} x2={-20} y2={4} stroke={BLUE} strokeWidth={2} />
+        <line x1={0} y1={0} x2={20} y2={0} stroke={RED} />
+        <line x1={20} y1={-4} x2={20} y2={4} stroke={RED} strokeWidth={2} />
+        <line x1={0} y1={-4} x2={0} y2={4} stroke="#333" strokeWidth={2} />
       </g>
     )}
     {type === "poulie_courroie" && (
-      <g strokeWidth={2.5}>
-        <line x1={-16} y1={5} x2={16} y2={5} stroke={BLUE} />
-        <line x1={-16} y1={-5} x2={16} y2={-5} stroke={RED} />
-        <line x1={-12} y1={5} x2={-12} y2={-5} stroke={BLUE} /><line x1={12} y1={5} x2={12} y2={-5} stroke={RED} />
+      <g>
+        <circle cx={-12} cy={0} r={6} fill="#fff" stroke={BLUE} strokeWidth={2.5} />
+        <circle cx={12} cy={0} r={6} fill="#fff" stroke={RED} strokeWidth={2.5} />
+        <line x1={-12} y1={-6} x2={12} y2={-6} stroke="#333" strokeWidth={1.5} />
+        <line x1={-12} y1={6} x2={12} y2={6} stroke="#333" strokeWidth={1.5} />
       </g>
     )}
     {type === "roue_cremaillere" && (
       <g>
-        <circle cx={-8} cy={0} r={7} fill="#fff" stroke={BLUE} strokeWidth={2.5} />
-        <rect x={0} y={-6} width={18} height={12} fill="#fff" stroke={RED} strokeWidth={2.5} />
-        <path d="M 3 -6 L 3 -9 M 8 -6 L 8 -9 M 13 -6 L 13 -9" stroke={RED} strokeWidth={1.5} />
+        <line x1={0} y1={-14} x2={0} y2={14} stroke={BLUE} strokeWidth={2.5} />
+        <line x1={-4} y1={-14} x2={4} y2={-14} stroke={BLUE} strokeWidth={2} />
+        <line x1={-4} y1={14} x2={4} y2={14} stroke={BLUE} strokeWidth={2} />
+        <rect x={4} y={-7} width={16} height={14} fill="#fff" stroke={RED} strokeWidth={2.5} />
+        <path d="M 8 7 L 8 11 M 12 7 L 12 11 M 16 7 L 16 11" stroke={RED} strokeWidth={1.5} fill="none" />
       </g>
     )}
     {type === "motor_linear" && (
@@ -151,7 +157,12 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
   const [backendDiag, setBackendDiag] = useState<any>(null);
   const [dragTo, setDragTo] = useState<Vec | null>(null);
   const [palPos, setPalPos] = useState<{ cx: number; cy: number } | null>(null);
-  const drag = useRef<{ jointId: string; side: "A" | "B"; moved: boolean } | null>(null);
+  const [example, setExample] = useState("");
+  const drag = useRef<
+    | { kind: "joint"; jointId: string; side: "A" | "B"; moved: boolean }
+    | { kind: "ground"; moved: boolean }
+    | null
+  >(null);
   const pan = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const palDragRef = useRef<PalType | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -177,7 +188,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
       .diagrams(project.id)
       .then((list) => {
         const d = list.find((x: any) => x.domain === "kinematics");
-        if (d?.data?.joints && d?.data?.solids) setDiagram(d.data);
+        if (d?.data?.joints && d?.data?.solids) setDiagram(sanitizeDiagram(d.data));
       })
       .catch(() => {});
     return () => {
@@ -325,18 +336,15 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const [wx, wy] = jointWorld(j);
     const s = view.s;
     const d = Math.hypot(w[0] - wx, w[1] - wy);
-    if (j.type === "revolute" || j.type === "pivot_glissant" || j.type === "roue_cremaillere") return d < 5 / s ? "A" : "B";
+    if (j.type === "revolute" || j.type === "pivot_glissant") return d < 5 / s ? "A" : "B";
     if (j.type === "fixed") return w[0] < wx ? "A" : "B";
-    if (j.type === "engrenage" || j.type === "poulie_courroie") {
-      const ang0 = (j.axisDeg * Math.PI) / 180;
-      const rel0 = [w[0] - wx, w[1] - wy];
-      const b0 = -(-rel0[0] * Math.sin(ang0) + rel0[1] * Math.cos(ang0));
-      return b0 > 0 ? "A" : "B";
-    }
     const ang = (j.axisDeg * Math.PI) / 180;
     const rel = [w[0] - wx, w[1] - wy];
     const a = rel[0] * Math.cos(ang) + rel[1] * Math.sin(ang);
     const b = -(-rel[0] * Math.sin(ang) + rel[1] * Math.cos(ang));
+    if (j.type === "engrenage") return a < 0 ? "A" : "B";
+    if (j.type === "poulie_courroie") return Math.hypot(a + 12 / s, b) < 7 / s ? "A" : "B";
+    if (j.type === "roue_cremaillere") return a > 4 / s && a < 22 / s && Math.abs(b) < 8 / s ? "B" : "A";
     if (j.type === "appui_plan") return b > 0 ? "A" : "B";
     if (j.type === "ponctuelle") {
       if (Math.hypot(a, b + 9 / s) < 9 / s) return "B";
@@ -354,13 +362,14 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const w = toWorldXY(e);
     const j = pickJoint(w);
     if (j) {
-      drag.current = { jointId: j.id, side: partOf(j, w), moved: false };
+      drag.current = { kind: "joint", jointId: j.id, side: partOf(j, w), moved: false };
       setSel({ kind: "joint", id: j.id });
       return;
     }
     const s = pickSolid(w);
     if (s) {
       setSel({ kind: "solid", id: s.id });
+      if (s.grounded) drag.current = { kind: "ground", moved: false };
       return;
     }
     pan.current = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy };
@@ -368,11 +377,21 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const w = toWorldXY(e);
-    if (drag.current) {
-      const j = diagram.joints.find((x) => x.id === drag.current!.jointId);
+    const dr = drag.current;
+    if (dr && dr.kind === "joint") {
+      const j = diagram.joints.find((x) => x.id === dr.jointId);
       if (!j) return;
-      if (Math.hypot(w[0] - j.x, w[1] - j.y) > 0.02) drag.current.moved = true;
-      if (drag.current.moved) setDragTo(w);
+      if (Math.hypot(w[0] - j.x, w[1] - j.y) > 0.02) dr.moved = true;
+      if (dr.moved) setDragTo(w);
+    } else if (dr && dr.kind === "ground") {
+      const g = diagram.groundId ? diagram.solids.find((s) => s.id === diagram.groundId) : null;
+      if (g) {
+        const f = solidFrame(g, diagram);
+        if (Math.hypot(w[0] - f.x, w[1] - f.y) > 0.02) {
+          dr.moved = true;
+          setDiagram((d) => plantGround(d, snap(w)));
+        }
+      }
     } else if (pan.current) {
       setView((v) => ({
         ...v,
@@ -384,14 +403,37 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
 
   const onUp = (e: React.PointerEvent<SVGSVGElement>) => {
     const w = toWorldXY(e);
-    if (drag.current) {
-      const id = drag.current.jointId;
-      const side = drag.current.side;
-      const moved = drag.current.moved;
-      drag.current = null;
-      setDragTo(null);
+    const dr = drag.current;
+    drag.current = null;
+    setDragTo(null);
+    if (dr && dr.kind === "ground") {
+      const j2 = pickJoint(w);
+      if (j2 && diagram.groundId) {
+        const j = diagram.joints.find((x) => x.id === j2.id);
+        if (j) {
+          if (j.sideA && j.sideB) {
+            setMsg("Cette liaison a déjà ses 2 solides.");
+          } else {
+            const freeSide = j.sideA === null ? "A" : "B";
+            setDiagram((d) => assignJointSide(d, j2.id, d.groundId!, freeSide));
+            setMsg(`Ancre ${freeSide === "A" ? "bleue" : "rouge"} attachée au BÂTI.`);
+          }
+        }
+      } else if (dr.moved) {
+        setMsg("Bâti déplacé — tire une liaison dessus pour l'y attacher.");
+      }
+      pan.current = null;
+      return;
+    }
+    if (dr && dr.kind === "joint") {
+      const id = dr.jointId;
+      const side = dr.side;
+      const moved = dr.moved;
       const j = diagram.joints.find((x) => x.id === id);
-      if (!j || !moved) return;
+      if (!j || !moved) {
+        pan.current = null;
+        return;
+      }
       const j2 = pickJoint(w, id);
       if (j2) {
         const res = linkNewSolid(diagram, id, j2.id);
@@ -439,6 +481,34 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
 
   const selJoint = sel?.kind === "joint" ? diagram.joints.find((j) => j.id === sel.id) : null;
   const selSolid = sel?.kind === "solid" ? diagram.solids.find((s) => s.id === sel.id) : null;
+  const dj = drag.current && drag.current.kind === "joint" ? drag.current : null;
+
+  const exportJson = () => {
+    const blob = new Blob([JSON.stringify(diagram, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${project.name}-schema-cinematique.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setMsg("Schéma exporté en JSON (fichier téléchargé).");
+  };
+
+  const importJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        setDiagram(sanitizeDiagram(JSON.parse(String(r.result))));
+        setSel(null);
+        setMsg("Schéma importé.");
+      } catch (err) {
+        setMsg("JSON invalide : " + String(err));
+      }
+    };
+    r.readAsText(f);
+    e.target.value = "";
+  };
 
   const save = async () => {
     try {
@@ -545,25 +615,36 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         </g>
       );
     const colAxis = j.type === "motor_linear" ? "#2ca02c" : colA;
-    if (j.type === "engrenage" || j.type === "poulie_courroie")
+    if (j.type === "engrenage")
       return (
         <g key={j.id}>
           {selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
-          <line x1={X - 18} y1={Y + 5} x2={X + 18} y2={Y + 5} stroke={colA} strokeWidth={3} />
-          <line x1={X - 18} y1={Y + 5} x2={X - 18} y2={Y + 10} stroke={colA} strokeWidth={2} />
-          <line x1={X + 18} y1={Y + 5} x2={X + 18} y2={Y + 10} stroke={colA} strokeWidth={2} />
-          <line x1={X - 18} y1={Y - 5} x2={X + 18} y2={Y - 5} stroke={colB} strokeWidth={3} />
-          <line x1={X - 18} y1={Y - 5} x2={X - 18} y2={Y - 10} stroke={colB} strokeWidth={2} />
-          <line x1={X + 18} y1={Y - 5} x2={X + 18} y2={Y - 10} stroke={colB} strokeWidth={2} />
+          <line x1={X - 20} y1={Y} x2={X} y2={Y} stroke={colA} strokeWidth={3} />
+          <line x1={X - 20} y1={Y - 4} x2={X - 20} y2={Y + 4} stroke={colA} strokeWidth={2} />
+          <line x1={X} y1={Y} x2={X + 20} y2={Y} stroke={colB} strokeWidth={3} />
+          <line x1={X + 20} y1={Y - 4} x2={X + 20} y2={Y + 4} stroke={colB} strokeWidth={2} />
+          <line x1={X} y1={Y - 4} x2={X} y2={Y + 4} stroke="#333" strokeWidth={2} />
+        </g>
+      );
+    if (j.type === "poulie_courroie")
+      return (
+        <g key={j.id}>
+          {selJ && <circle cx={X} cy={Y} r={16} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          <circle cx={X - 12} cy={Y} r={6} fill="#fff" stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
+          <circle cx={X + 12} cy={Y} r={6} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
+          <line x1={X - 12} y1={Y - 6} x2={X + 12} y2={Y - 6} stroke="#333" strokeWidth={1.5} />
+          <line x1={X - 12} y1={Y + 6} x2={X + 12} y2={Y + 6} stroke="#333" strokeWidth={1.5} />
         </g>
       );
     if (j.type === "roue_cremaillere")
       return (
         <g key={j.id} transform={`rotate(${-j.axisDeg} ${X} ${Y})`}>
-          {selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
-          <circle cx={X - 8} cy={Y} r={7} fill="#fff" stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
-          <rect x={X} y={Y - 6} width={18} height={12} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
-          <path d={`M ${X + 3} ${Y - 6} L ${X + 3} ${Y - 9} M ${X + 8} ${Y - 6} L ${X + 8} ${Y - 9} M ${X + 13} ${Y - 6} L ${X + 13} ${Y - 9}`} stroke={colB} strokeWidth={1.5} fill="none" />
+          {selJ && <circle cx={X} cy={Y} r={16} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          <line x1={X} y1={Y - 14} x2={X} y2={Y + 14} stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
+          <line x1={X - 4} y1={Y - 14} x2={X + 4} y2={Y - 14} stroke={colA} strokeWidth={2} />
+          <line x1={X - 4} y1={Y + 14} x2={X + 4} y2={Y + 14} stroke={colA} strokeWidth={2} />
+          <rect x={X + 4} y={Y - 7} width={18} height={14} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
+          <path d={`M ${X + 9} ${Y + 7} L ${X + 9} ${Y + 11} M ${X + 13} ${Y + 7} L ${X + 13} ${Y + 11} M ${X + 17} ${Y + 7} L ${X + 17} ${Y + 11}`} stroke={colB} strokeWidth={1.5} fill="none" />
         </g>
       );
     return (
@@ -611,6 +692,28 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         {frame !== null && <button onClick={stopAnim}>⏹ Arrêter l'animation</button>}
         <button onClick={() => setView((v) => ({ ...v, s: Math.min(3000, v.s * 1.2) }))}>Zoom +</button>
         <button onClick={() => setView((v) => ({ ...v, s: Math.max(50, v.s / 1.2) }))}>Zoom −</button>
+        <select value={example} onChange={(e) => setExample(e.target.value)}>
+          <option value="">Exemples…</option>
+          {EXAMPLES.map((ex) => (
+            <option key={ex.id} value={ex.id}>{ex.label}</option>
+          ))}
+        </select>
+        <button
+          disabled={!example}
+          onClick={() => {
+            if (!example) return;
+            setDiagram(buildExample(example));
+            setSel(null);
+            setMsg(`Exemple « ${EXAMPLES.find((e) => e.id === example)?.label} » chargé — « Analyser (m, h) » puis « ▶ Simuler » pour vérifier.`);
+          }}
+        >
+          Charger l'exemple
+        </button>
+        <button onClick={exportJson}>Exporter JSON</button>
+        <label style={{ border: "1px solid #bbb", borderRadius: 4, padding: "4px 8px", cursor: "pointer", background: "#fff" }}>
+          Importer JSON
+          <input type="file" accept="application/json,.json" onChange={importJson} style={{ display: "none" }} />
+        </label>
         {msg && <span style={{ color: "#1f77b4" }}>{msg}</span>}
         {run && <span>Run #{run.id} : <strong>{run.status}</strong></span>}
       </div>
@@ -716,8 +819,8 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
               </g>
             );
           })}
-          {dragTo && drag.current && (() => {
-            const j = diagram.joints.find((x) => x.id === drag.current!.jointId);
+          {dragTo && dj && (() => {
+            const j = diagram.joints.find((x) => x.id === dj.jointId);
             if (!j) return null;
             const [wx, wy] = jointWorld(j);
             return <line x1={sx(wx)} y1={sy(wy)} x2={sx(dragTo[0])} y2={sy(dragTo[1])} stroke={RED} strokeWidth={2} strokeDasharray="5 4" />;

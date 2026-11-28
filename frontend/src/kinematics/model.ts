@@ -68,7 +68,7 @@ export const assignJointToSolid = (d: Diagram, jointId: string, solidId: string)
   return {
     ...d,
     joints: d.joints.map((x) => (x.id === jointId ? nj : x)),
-    solids: d.solids.map((s) => (s.id === solidId ? { ...s, jointIds: [...s.jointIds, jointId] } : s)),
+    solids: d.solids.map((s) => (s.id === solidId ? { ...s, jointIds: s.jointIds.includes(jointId) ? s.jointIds : [...s.jointIds, jointId] } : s)),
   };
 };
 
@@ -81,7 +81,7 @@ export const assignJointSide = (d: Diagram, jointId: string, solidId: string, si
   return {
     ...d,
     joints: d.joints.map((x) => (x.id === jointId ? nj : x)),
-    solids: d.solids.map((s) => (s.id === solidId ? { ...s, jointIds: [...s.jointIds, jointId] } : s)),
+    solids: d.solids.map((s) => (s.id === solidId ? { ...s, jointIds: s.jointIds.includes(jointId) ? s.jointIds : [...s.jointIds, jointId] } : s)),
   };
 };
 
@@ -96,7 +96,7 @@ export const linkNewSolid = (
   if ((a.sideA !== null && a.sideB !== null) || (b.sideA !== null && b.sideB !== null))
     return { diagram: d, error: "Cette liaison a déjà ses 2 solides — tire plutôt la liaison sur une barre (solide) existante pour l'y attacher." };
   const sid = uid();
-  const solid: Solid = { id: sid, name: "Solide-" + sid.slice(0, 3), grounded: false, jointIds: [aId, bId] };
+  const solid: Solid = { id: sid, name: "Solide-" + sid.slice(0, 3), grounded: false, jointIds: [] };
   let out: Diagram = { ...d, solids: [...d.solids, solid] };
   out = assignJointToSolid(out, aId, sid);
   out = assignJointToSolid(out, bId, sid);
@@ -136,12 +136,19 @@ export const createLinkedJoint = (
     diagram: {
       ...d,
       joints: [...d.joints, j],
-      solids: d.solids.map((s) => (s.id === sideA || s.id === sideB ? { ...s, jointIds: [...s.jointIds, id] } : s)),
+      solids: d.solids.map((s) => (s.id === sideA || s.id === sideB ? { ...s, jointIds: s.jointIds.includes(id) ? s.jointIds : [...s.jointIds, id] } : s)),
     },
     jointId: id,
     error: null,
   };
 };
+
+export const sanitizeDiagram = (d: any): Diagram => ({
+  solids: (d?.solids ?? []).map((s: any) => ({ ...s, jointIds: [...new Set<string>(s.jointIds ?? [])] })),
+  joints: d?.joints ?? [],
+  motor: d?.motor ?? null,
+  groundId: d?.groundId ?? null,
+});
 
 export const removeJoint = (d: Diagram, jointId: string): Diagram => ({
   ...d,
