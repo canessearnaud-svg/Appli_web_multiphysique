@@ -401,12 +401,19 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     return diagram.solids[i].grounded ? "#888" : SOLID_COLORS[i % SOLID_COLORS.length];
   };
 
+  const lineSideOf = (j: JointNode): "A" | "B" => {
+    const gA = j.sideA === diagram.groundId;
+    const gB = j.sideB === diagram.groundId;
+    if (j.type === "motor_linear") return gA || gB ? (gA ? "B" : "A") : "A";
+    return gA ? "A" : gB ? "B" : "A";
+  };
+
   const partOf = (j: JointNode, w: Vec): "A" | "B" => {
     const [wx, wy] = jointWorld(j);
     const s = view.s;
     const d = Math.hypot(w[0] - wx, w[1] - wy);
     if (j.type === "revolute") return d < 5 / s ? "A" : "B";
-    if (j.type === "pivot_glissant") return d < 8 / s ? "A" : "B";
+    if (j.type === "pivot_glissant") return d < 8 / s ? (lineSideOf(j) === "A" ? "B" : "A") : lineSideOf(j);
     if (j.type === "fixed") return w[0] < wx ? "A" : "B";
     const ang = (j.axisDeg * Math.PI) / 180;
     const rel = [w[0] - wx, w[1] - wy];
@@ -417,14 +424,16 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     if (j.type === "roue_cremaillere") return a > 4 / s && a < 22 / s && Math.abs(b) < 8 / s ? "B" : "A";
     if (j.type === "appui_plan") return b > 0 ? "A" : "B";
     if (j.type === "ponctuelle") {
-      if (Math.hypot(a, b + 9 / s) < 9 / s) return "A";
-      if (Math.abs(b) < 4 / s && Math.abs(a) < 24 / s) return "B";
-      return "A";
+      const ls = lineSideOf(j);
+      if (Math.hypot(a, b + 9 / s) < 9 / s) return ls === "A" ? "B" : "A";
+      if (Math.abs(b) < 4 / s && Math.abs(a) < 24 / s) return ls;
+      return ls === "A" ? "B" : "A";
     }
     const half = 9 / s;
-    if (Math.abs(a) < half && Math.abs(b) < half) return "A";
-    if (Math.abs(b) < 4 / s && Math.abs(a) < 24 / s) return "B";
-    return "A";
+    const ls = lineSideOf(j);
+    if (Math.abs(a) < half && Math.abs(b) < half) return ls === "A" ? "B" : "A";
+    if (Math.abs(b) < 4 / s && Math.abs(a) < 24 / s) return ls;
+    return ls === "A" ? "B" : "A";
   };
 
   const onDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -676,6 +685,15 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const OY = sy(an.pb[1]);
     const MX = (AX + OX) / 2;
     const MY = (AY + OY) / 2;
+    const ls = lineSideOf(j);
+    const lineAn = ls === "A" ? an.pa : an.pb;
+    const blockAn = ls === "A" ? an.pb : an.pa;
+    const LX = sx(lineAn[0]);
+    const LY = sy(lineAn[1]);
+    const BX = sx(blockAn[0]);
+    const BY = sy(blockAn[1]);
+    const lineCol = ls === "A" ? colA : colB;
+    const blockCol = ls === "A" ? colB : colA;
     const o = j.orient ?? defaultOrient(j.type);
     const ring = selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />;
     if (j.type === "revolute") {
@@ -763,13 +781,13 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         </g>
       );
     return (
-      <g key={j.id} transform={`rotate(${-j.axisDeg} ${OX} ${OY})`}>
-        {selJ && <circle cx={OX} cy={OY} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+      <g key={j.id} transform={`rotate(${-j.axisDeg} ${LX} ${LY})`}>
+        {selJ && <circle cx={LX} cy={LY} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
         {j.type === "pivot_glissant" ? (
           <>
-            <line x1={OX - 20} y1={OY} x2={OX + 20} y2={OY} stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
-            <circle cx={AX} cy={AY} r={8} fill="#fff" stroke={colA} strokeWidth={selJ ? 3.5 : 3} />
-            <circle cx={AX} cy={AY} r={3} fill={colB} />
+            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={lineCol} strokeWidth={selJ ? 3 : 2.5} />
+            <circle cx={BX} cy={BY} r={8} fill="#fff" stroke={blockCol} strokeWidth={selJ ? 3.5 : 3} />
+            <circle cx={BX} cy={BY} r={3} fill={lineCol} />
           </>
         ) : j.type === "appui_plan" ? (
           <>
@@ -778,13 +796,13 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           </>
         ) : j.type === "ponctuelle" ? (
           <>
-            <line x1={OX - 20} y1={OY} x2={OX + 20} y2={OY} stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
-            <circle cx={AX} cy={AY - 9} r={8} fill="#fff" stroke={colA} strokeWidth={selJ ? 3.5 : 3} />
+            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={lineCol} strokeWidth={selJ ? 3 : 2.5} />
+            <circle cx={BX} cy={BY - 9} r={8} fill="#fff" stroke={blockCol} strokeWidth={selJ ? 3.5 : 3} />
           </>
         ) : (
           <>
-            <line x1={OX - 20} y1={OY} x2={OX + 20} y2={OY} stroke={colAxis} strokeWidth={selJ ? 3 : 2.5} />
-            <rect x={AX - 8} y={AY - 8} width={16} height={16} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={colA} strokeWidth={selJ ? 3.5 : 3} />
+            <line x1={LX - 20} y1={LY} x2={LX + 20} y2={LY} stroke={j.type === "motor_linear" ? "#2ca02c" : lineCol} strokeWidth={selJ ? 3 : 2.5} />
+            <rect x={BX - 8} y={BY - 8} width={16} height={16} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={blockCol} strokeWidth={selJ ? 3.5 : 3} />
           </>
         )}
       </g>
@@ -880,9 +898,10 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
             <div>2) glisser des <strong>liaisons</strong> (le centre se pose à l'endroit lâché),</div>
             <div>3) chaque liaison a <strong>2 ancres colorées</strong> :</div>
             <div><span style={{ color: BLUE }}>■ bleue = côté A</span>, <span style={{ color: RED }}>■ rouge = côté B</span></div>
-            <div>(glissière/pivot glissant : ancre bleue A = bloc/coulisseau,</div>
-            <div>ancre rouge B = ligne d'axe (rail) ; ce qui est fixé au BÂTI</div>
-            <div>ne bouge pas à l'animation : rail au BÂTI = rail fixe, bloc qui coulisse)</div>
+            <div>(glissière/pivot glissant : la ligne d'axe (rail) est dessinée</div>
+            <div>du côté BÂTI si la liaison y est accrochée → rail fixe,</div>
+            <div>et le bloc (coulisseau) coulisse dessus, chacun avec la</div>
+            <div>couleur de son solide ; vérin : le bloc (corps) au BÂTI reste fixe)</div>
             <div>4) <strong>tirer une ancre vers une autre liaison</strong></div>
             <div>→ crée la barre (solide) entre les deux,</div>
             <div>5) tirer une ancre vers le <strong>BÂTI</strong> (trait hachuré)</div>
@@ -1013,7 +1032,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
               <div style={{ color: "#777", fontSize: 12 }}>
                 Tire l'ancre <span style={{ color: BLUE }}>bleue (A)</span> ou <span style={{ color: RED }}>rouge (B)</span> vers une autre liaison (barre neuve), vers le BÂTI ou une barre (attacher ce côté), ou sur le vide (déplacer la liaison).
                 {["prismatic", "pivot_glissant", "ponctuelle", "motor_linear"].includes(selJoint.type) && (
-                  <div>Pour cette liaison : <span style={{ color: BLUE }}>A = bloc/cercle</span>, <span style={{ color: RED }}>B = ligne d'axe (rail)</span> — mets le rail au BÂTI pour un guide fixe.</div>
+                  <div>À l'animation, le rail (ligne d'axe) reste fixe s'il est au BÂTI ; le bloc coulisse. Chaque partie a la couleur de son solide.</div>
                 )}
               </div>
               {motorSide && !motorSide.grounded && (
