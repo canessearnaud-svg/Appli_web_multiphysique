@@ -361,3 +361,19 @@ def test_pivot_glissant_blocked_gives_hint():
     res = kin.run_mechanism(_slider_crank_pivot_glissant_dict(crank=0.30, rod=0.25), steps=30)
     assert res["ok"] is False
     assert "manivelle" in res["error"]
+
+
+def test_appui_plan_and_ponctuelle_single_constraint():
+    data = _slider_crank_pivot_glissant_dict()
+    data["joints"][2] = {"type": "appui_plan", "a": "r", "la": "B", "b": "g", "lb": "B", "axisDeg": 0, "node": "j3"}
+    s = kin.analyze_structure(data)
+    assert s["somme_contraintes"] == 5 and s["mobilite"] == 1
+    res = kin.run_mechanism(data, steps=120)
+    assert res["ok"] is True, res.get("error")
+    data["joints"][2] = {"type": "ponctuelle", "a": "r", "la": "B", "b": "g", "lb": "B", "axisDeg": 0, "node": "j3"}
+    s = kin.analyze_structure(data)
+    assert s["mobilite"] == 1
+    res = kin.run_mechanism(data, steps=120)
+    assert res["ok"] is True, res.get("error")
+    st = kin.run_mechanism(data, mode="statics")
+    assert any(r["kind"] == "ponctuelle" and "F" in r for r in st["reactions"])

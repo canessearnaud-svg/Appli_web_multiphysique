@@ -87,7 +87,7 @@ class Mechanism:
                 if kind == "fixed":
                     rows.append((j["a"].q[2] - j["b"].q[2],
                                  [(j["a"], np.array([0.0, 0.0, 1.0])), (j["b"], np.array([0.0, 0.0, -1.0]))]))
-            elif kind in ("prismatic", "motor_linear", "pivot_glissant"):
+            elif kind in ("prismatic", "motor_linear", "pivot_glissant", "appui_plan", "ponctuelle"):
                 pa, da = dpoint(j["a"], j["la"])
                 pb, db = dpoint(j["b"], j["lb"])
                 ax, ay = j["axis"]
@@ -95,7 +95,7 @@ class Mechanism:
                 rows.append((float(nrm @ (pb - pa)), [
                     (j["a"], np.array([-nrm[0], -nrm[1], -float(nrm @ da)])),
                     (j["b"], np.array([nrm[0], nrm[1], float(nrm @ db)]))]))
-                if kind != "pivot_glissant":
+                if kind in ("prismatic", "motor_linear"):
                     rows.append((j["b"].q[2] - j["a"].q[2],
                                  [(j["a"], np.array([0.0, 0.0, -1.0])), (j["b"], np.array([0.0, 0.0, 1.0]))]))
                 if kind == "motor_linear":
@@ -261,7 +261,7 @@ def run_four_bar(crank=0.08, coupler=0.22, rocker=0.18, ground=0.30, omega=2.0 *
     }
 
 
-JOINT_CONSTRAINTS = {"revolute": 2, "prismatic": 2, "pivot_glissant": 1, "fixed": 3, "motor_linear": 2}
+JOINT_CONSTRAINTS = {"revolute": 2, "prismatic": 2, "pivot_glissant": 1, "appui_plan": 1, "ponctuelle": 1, "fixed": 3, "motor_linear": 2}
 
 
 def analyze_structure(data):
@@ -384,7 +384,7 @@ def mechanism_from_dict(data):
         if j["type"] == "revolute":
             m.joints.append({"type": "revolute", "a": a, "la": j["la"], "b": b, "lb": j["lb"],
                              "node": j.get("node")})
-        elif j["type"] in ("prismatic", "motor_linear", "pivot_glissant"):
+        elif j["type"] in ("prismatic", "motor_linear", "pivot_glissant", "appui_plan", "ponctuelle"):
             ang = np.deg2rad(j.get("axisDeg", 0.0))
             jj = {"type": j["type"], "a": a, "la": j["la"], "b": b, "lb": j["lb"],
                   "axis": (np.cos(ang), np.sin(ang)), "node": j.get("node")}
@@ -474,13 +474,9 @@ def extract_reactions(mech, lam):
             out.append({"node": j.get("node"), "kind": kind,
                         "fx": float(lam[row]), "fy": float(lam[row + 1]), "M": float(lam[row + 2])})
             row += 3
-        elif kind in ("prismatic", "pivot_glissant"):
-            if kind == "prismatic":
-                out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row])})
-                row += 2
-            else:
-                out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row])})
-                row += 1
+        elif kind in ("prismatic", "pivot_glissant", "appui_plan", "ponctuelle"):
+            out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row])})
+            row += 2 if kind == "prismatic" else 1
         elif kind == "motor_linear":
             out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row + 2])})
             row += 3

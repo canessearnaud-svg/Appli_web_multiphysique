@@ -1,5 +1,5 @@
 export type Vec = [number, number];
-export type JointType = "revolute" | "prismatic" | "pivot_glissant" | "fixed" | "motor_linear";
+export type JointType = "revolute" | "prismatic" | "pivot_glissant" | "appui_plan" | "ponctuelle" | "fixed" | "motor_linear";
 
 export type JointNode = {
   id: string;
