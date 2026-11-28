@@ -293,6 +293,8 @@ def analyze_structure(data):
     for j in joints:
         c = JOINT_CONSTRAINTS.get(j.get("type"), 0)
         total_c += c
+        if j.get("orient") == "Z" and j.get("type") in ("prismatic", "pivot_glissant", "appui_plan", "ponctuelle", "motor_linear", "roue_cremaillere"):
+            anomalies.append("Liaison selon Z (hors plan XY) : non simulable en 2D — réservée au module 3D. Choisis l'orientation X ou Y.")
         meme_solide = j.get("a") is not None and j.get("a") == j.get("b")
         if meme_solide:
             anomalies.append("Une liaison a ses 2 côtés sur le même solide : elle bloque ce solide.")

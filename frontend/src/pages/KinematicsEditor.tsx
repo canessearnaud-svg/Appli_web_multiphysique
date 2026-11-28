@@ -7,8 +7,10 @@ import {
   JointNode,
   JointType,
   Solid,
+  Orient,
   Vec,
   assignJointSide,
+  defaultOrient,
   emptyDiagram,
   linkNewSolid,
   plantGround,
@@ -53,7 +55,9 @@ const PALETTE: { type: PalType; label: string; hint: string }[] = [
   { type: "motor_linear", label: "Vérin (moteur linéaire)", hint: "Glissière motrice : course imposée s = s0 + v·t. Dépose-le puis tire ses 2 ancres." },
 ];
 
-const PalIcon = ({ type }: { type: PalType }) => (
+const PalIcon = ({ type, orient }: { type: PalType; orient?: Orient }) => {
+  const o = orient ?? defaultOrient(type as JointType);
+  return (
   <svg viewBox="-20 -14 40 28" width={46} height={32}>
     {type === "bati" && (
       <g stroke="#888" strokeLinecap="round">
@@ -61,19 +65,39 @@ const PalIcon = ({ type }: { type: PalType }) => (
         <path d="M -14 -5 L -18 5 M -6 -5 L -10 5 M 2 -5 L -2 5 M 10 -5 L 6 5 M 16 -5 L 12 5" strokeWidth={1.2} fill="none" />
       </g>
     )}
-    {type === "revolute" && (
+    {type === "revolute" && o === "Z" && (
       <g>
         <circle cx={0} cy={0} r={9} fill="#fff" stroke={RED} strokeWidth={2.5} />
         <circle cx={0} cy={0} r={3.5} fill={BLUE} />
       </g>
     )}
-    {type === "prismatic" && (
+    {type === "revolute" && o !== "Z" && (
+      <g>
+        <line x1={-16} y1={0} x2={16} y2={0} stroke={BLUE} strokeWidth={2.5} />
+        <line x1={-11} y1={-3} x2={-11} y2={3} stroke={BLUE} strokeWidth={2} />
+        <line x1={11} y1={-3} x2={11} y2={3} stroke={BLUE} strokeWidth={2} />
+        <rect x={-7} y={-4} width={14} height={8} fill="#fff" stroke={RED} strokeWidth={2.5} />
+      </g>
+    )}
+    {type === "prismatic" && o === "Z" && (
+      <g>
+        <rect x={-8} y={-8} width={16} height={16} fill="#fff" stroke={RED} strokeWidth={2.5} />
+        <path d="M -8 -8 L 8 8 M 8 -8 L -8 8" stroke={BLUE} strokeWidth={2} fill="none" />
+      </g>
+    )}
+    {type === "prismatic" && o !== "Z" && (
       <g>
         <line x1={-18} y1={0} x2={18} y2={0} stroke={BLUE} strokeWidth={2.5} />
         <rect x={-8} y={-8} width={16} height={16} fill="#fff" stroke={RED} strokeWidth={2.5} />
       </g>
     )}
-    {type === "pivot_glissant" && (
+    {type === "pivot_glissant" && o === "Z" && (
+      <g>
+        <circle cx={0} cy={0} r={9} fill="#fff" stroke={RED} strokeWidth={2.5} />
+        <circle cx={0} cy={0} r={3.5} fill={BLUE} />
+      </g>
+    )}
+    {type === "pivot_glissant" && o !== "Z" && (
       <g>
         <line x1={-18} y1={0} x2={18} y2={0} stroke={BLUE} strokeWidth={2.5} />
         <circle cx={0} cy={0} r={8} fill="#fff" stroke={RED} strokeWidth={2.5} />
@@ -99,7 +123,15 @@ const PalIcon = ({ type }: { type: PalType }) => (
         <rect x={-8} y={-8} width={16} height={16} fill="none" stroke="#333" strokeWidth={1.5} />
       </g>
     )}
-    {type === "engrenage" && (
+    {type === "engrenage" && o === "Z" && (
+      <g>
+        <circle cx={-9} cy={0} r={8} fill="#fff" stroke={BLUE} strokeWidth={2.5} />
+        <circle cx={9} cy={0} r={8} fill="#fff" stroke={RED} strokeWidth={2.5} />
+        <circle cx={-9} cy={0} r={2} fill={BLUE} />
+        <circle cx={9} cy={0} r={2} fill={RED} />
+      </g>
+    )}
+    {type === "engrenage" && o !== "Z" && (
       <g strokeWidth={2.5}>
         <line x1={-20} y1={0} x2={0} y2={0} stroke={BLUE} />
         <line x1={-20} y1={-4} x2={-20} y2={4} stroke={BLUE} strokeWidth={2} />
@@ -125,15 +157,22 @@ const PalIcon = ({ type }: { type: PalType }) => (
         <path d="M 8 7 L 8 11 M 12 7 L 12 11 M 16 7 L 16 11" stroke={RED} strokeWidth={1.5} fill="none" />
       </g>
     )}
-    {type === "motor_linear" && (
+    {type === "motor_linear" && o !== "Z" && (
       <g>
         <line x1={-16} y1={0} x2={18} y2={0} stroke="#2ca02c" strokeWidth={2.5} />
         <line x1={-20} y1={0} x2={-8} y2={0} stroke={RED} strokeWidth={2.5} />
         <rect x={-8} y={-8} width={16} height={16} fill="#e6f4e6" stroke={RED} strokeWidth={2.5} />
       </g>
     )}
+    {type === "motor_linear" && o === "Z" && (
+      <g>
+        <rect x={-8} y={-8} width={16} height={16} fill="#e6f4e6" stroke={RED} strokeWidth={2.5} />
+        <path d="M -8 -8 L 8 8 M 8 -8 L -8 8" stroke="#2ca02c" strokeWidth={2} fill="none" />
+      </g>
+    )}
   </svg>
-);
+  );
+};
 
 const distToSegment = (p: Vec, a: Vec, b: Vec): number => {
   const abx = b[0] - a[0];
@@ -158,6 +197,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
   const [dragTo, setDragTo] = useState<Vec | null>(null);
   const [palPos, setPalPos] = useState<{ cx: number; cy: number } | null>(null);
   const [example, setExample] = useState("");
+  const [orient, setOrient] = useState<Orient>("Z");
   const drag = useRef<
     | { kind: "joint"; jointId: string; side: "A" | "B"; moved: boolean }
     | { kind: "ground"; moved: boolean }
@@ -170,6 +210,8 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
   const raf = useRef<number | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
+  const orientRef = useRef(orient);
+  orientRef.current = orient;
 
   const stopAnim = () => {
     if (raf.current) {
@@ -231,7 +273,8 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           setMsg(`Bâti planté en (${w[0].toFixed(3)}, ${w[1].toFixed(3)}) — tire une liaison dessus pour l'y attacher.`);
         } else {
           const id = uid();
-          const j: JointNode = { id, type: t, x: w[0], y: w[1], axisDeg: 0, sideA: null, sideB: null, ...(t === "motor_linear" ? { v: 0.05, s0: 0 } : {}) };
+          const o0 = orientRef.current;
+          const j: JointNode = { id, type: t, x: w[0], y: w[1], axisDeg: o0 === "Y" ? 90 : 0, orient: o0, sideA: null, sideB: null, ...(t === "motor_linear" ? { v: 0.05, s0: 0 } : {}) };
           setDiagram((d) => ({ ...d, joints: [...d.joints, j] }));
           setSel({ kind: "joint", id });
           setMsg(
@@ -258,15 +301,41 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
   const sx = (x: number) => view.ox + x * view.s;
   const sy = (y: number) => view.oy - y * view.s;
 
-  const jointWorld = (j: JointNode): Vec => {
+  const jointAnchors = (j: JointNode): { pa: Vec; pb: Vec } => {
     if (frame !== null && run?.result?.ok && backendDiag) {
       const bj = backendDiag.joints.find((x: any) => x.node === j.id);
-      const rb = bj && run.result.bodies.find((x: any) => x.id === bj.a);
-      const q = rb?.qs?.[frame];
-      const pt = rb?.points?.[bj?.la];
-      if (bj && q && pt) return toWorldPoint(q[0], q[1], q[2], pt);
+      if (bj) {
+        const ra = run.result.bodies.find((x: any) => x.id === bj.a);
+        const rb = run.result.bodies.find((x: any) => x.id === bj.b);
+        const qa = ra?.qs?.[frame];
+        const pa = ra?.points?.[bj.la];
+        const qb = rb?.qs?.[frame];
+        const pb = rb?.points?.[bj.lb];
+        if (qa && pa && qb && pb)
+          return { pa: toWorldPoint(qa[0], qa[1], qa[2], pa), pb: toWorldPoint(qb[0], qb[1], qb[2], pb) };
+      }
     }
-    return [j.x, j.y];
+    return { pa: [j.x, j.y], pb: [j.x, j.y] };
+  };
+
+  const jointWorld = (j: JointNode): Vec => {
+    const { pa, pb } = jointAnchors(j);
+    const bj = backendDiag?.joints?.find((x: any) => x.node === j.id);
+    if (bj && run?.result?.bodies) {
+      const ga = !!run.result.bodies.find((x: any) => x.id === bj.a)?.grounded;
+      const gb = !!run.result.bodies.find((x: any) => x.id === bj.b)?.grounded;
+      if (gb && !ga) return pb;
+      if (ga && !gb) return pa;
+    }
+    return pa;
+  };
+
+  const jointWorldFor = (j: JointNode, solidId: string): Vec => {
+    const bj = backendDiag?.joints?.find((x: any) => x.node === j.id);
+    const { pa, pb } = jointAnchors(j);
+    if (bj && bj.a === solidId) return pa;
+    if (bj && bj.b === solidId) return pb;
+    return jointWorld(j);
   };
 
   const pickJoint = (w: Vec, exclude?: string): JointNode | null => {
@@ -594,17 +663,42 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
   const motorSideId = selJoint ? (selJoint.sideA && selJoint.sideA !== diagram.groundId ? selJoint.sideA : selJoint.sideB) : null;
   const motorSide = motorSideId ? diagram.solids.find((s) => s.id === motorSideId) : null;
 
-  const jointIcon = (j: JointNode, X: number, Y: number, selJ: boolean) => {
+  const jointIcon = (j: JointNode, an: { pa: Vec; pb: Vec }, selJ: boolean) => {
     const colA = j.sideA ? solidColorOf(j.sideA) : BLUE;
     const colB = j.sideB ? solidColorOf(j.sideB) : RED;
-    if (j.type === "revolute")
+    const [wx, wy] = jointWorld(j);
+    const X = sx(wx);
+    const Y = sy(wy);
+    const bj = backendDiag?.joints?.find((x: any) => x.node === j.id);
+    const isG = (id: string) => !!run?.result?.bodies?.find((x: any) => x.id === id)?.grounded;
+    let other = an.pb;
+    if (bj) {
+      if (isG(bj.a) && !isG(bj.b)) other = an.pb;
+      else if (isG(bj.b) && !isG(bj.a)) other = an.pa;
+    }
+    const OX = sx(other[0]);
+    const OY = sy(other[1]);
+    const o = j.orient ?? defaultOrient(j.type);
+    const ring = selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />;
+    if (j.type === "revolute") {
+      if (o === "Z")
+        return (
+          <g key={j.id}>
+            {ring}
+            <circle cx={X} cy={Y} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
+            <circle cx={X} cy={Y} r={3.5} fill={colA} />
+          </g>
+        );
       return (
-        <g key={j.id}>
-          {selJ && <circle cx={X} cy={Y} r={13} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
-          <circle cx={X} cy={Y} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
-          <circle cx={X} cy={Y} r={3.5} fill={colA} />
+        <g key={j.id} transform={`rotate(${-j.axisDeg} ${X} ${Y})`}>
+          {ring}
+          <line x1={X - 15} y1={Y} x2={X + 15} y2={Y} stroke={colA} strokeWidth={2.5} />
+          <line x1={X - 10} y1={Y - 3} x2={X - 10} y2={Y + 3} stroke={colA} strokeWidth={2} />
+          <line x1={X + 10} y1={Y - 3} x2={X + 10} y2={Y + 3} stroke={colA} strokeWidth={2} />
+          <rect x={X - 8} y={Y - 4.5} width={16} height={9} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
         </g>
       );
+    }
     if (j.type === "fixed")
       return (
         <g key={j.id}>
@@ -614,11 +708,20 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           <rect x={X - 8} y={Y - 8} width={16} height={16} fill="none" stroke="#333" strokeWidth={1.5} />
         </g>
       );
-    const colAxis = j.type === "motor_linear" ? "#2ca02c" : colA;
-    if (j.type === "engrenage")
+    if (j.type === "engrenage") {
+      if (o === "Z")
+        return (
+          <g key={j.id}>
+            {ring}
+            <circle cx={X - 9} cy={Y} r={8} fill="#fff" stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
+            <circle cx={X + 9} cy={Y} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
+            <circle cx={X - 9} cy={Y} r={1.8} fill={colA} />
+            <circle cx={X + 9} cy={Y} r={1.8} fill={colB} />
+          </g>
+        );
       return (
         <g key={j.id}>
-          {selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          {ring}
           <line x1={X - 20} y1={Y} x2={X} y2={Y} stroke={colA} strokeWidth={3} />
           <line x1={X - 20} y1={Y - 4} x2={X - 20} y2={Y + 4} stroke={colA} strokeWidth={2} />
           <line x1={X} y1={Y} x2={X + 20} y2={Y} stroke={colB} strokeWidth={3} />
@@ -626,6 +729,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           <line x1={X} y1={Y - 4} x2={X} y2={Y + 4} stroke="#333" strokeWidth={2} />
         </g>
       );
+    }
     if (j.type === "poulie_courroie")
       return (
         <g key={j.id}>
@@ -647,29 +751,42 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
           <path d={`M ${X + 9} ${Y + 7} L ${X + 9} ${Y + 11} M ${X + 13} ${Y + 7} L ${X + 13} ${Y + 11} M ${X + 17} ${Y + 7} L ${X + 17} ${Y + 11}`} stroke={colB} strokeWidth={1.5} fill="none" />
         </g>
       );
+    const colAxis = j.type === "motor_linear" ? "#2ca02c" : colA;
+    if (o === "Z")
+      return (
+        <g key={j.id}>
+          {ring}
+          <rect x={X - 8} y={Y - 8} width={16} height={16} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
+          {j.type === "pivot_glissant" ? (
+            <circle cx={X} cy={Y} r={3.5} fill={colA} />
+          ) : (
+            <path d={`M ${X - 8} ${Y - 8} L ${X + 8} ${Y + 8} M ${X + 8} ${Y - 8} L ${X - 8} ${Y + 8}`} stroke={colA} strokeWidth={2} fill="none" />
+          )}
+        </g>
+      );
     return (
       <g key={j.id} transform={`rotate(${-j.axisDeg} ${X} ${Y})`}>
-        {selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+        {ring}
         {j.type === "pivot_glissant" ? (
           <>
             <line x1={X - 20} y1={Y} x2={X + 20} y2={Y} stroke={colAxis} strokeWidth={selJ ? 3 : 2.5} />
-            <circle cx={X} cy={Y} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
-            <circle cx={X} cy={Y} r={3} fill={colA} />
+            <circle cx={OX} cy={OY} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
+            <circle cx={OX} cy={OY} r={3} fill={colA} />
           </>
         ) : j.type === "appui_plan" ? (
           <>
             <line x1={X - 16} y1={Y + 5} x2={X + 16} y2={Y + 5} stroke={colA} strokeWidth={selJ ? 3.5 : 3} />
-            <line x1={X - 16} y1={Y - 5} x2={X + 16} y2={Y - 5} stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
+            <line x1={OX - 16} y1={OY - 5} x2={OX + 16} y2={OY - 5} stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
           </>
         ) : j.type === "ponctuelle" ? (
           <>
             <line x1={X - 20} y1={Y} x2={X + 20} y2={Y} stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
-            <circle cx={X} cy={Y - 9} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
+            <circle cx={OX} cy={OY - 9} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
           </>
         ) : (
           <>
             <line x1={X - 20} y1={Y} x2={X + 20} y2={Y} stroke={colAxis} strokeWidth={selJ ? 3 : 2.5} />
-            <rect x={X - 8} y={Y - 8} width={16} height={16} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
+            <rect x={OX - 8} y={OY - 8} width={16} height={16} fill={j.type === "motor_linear" ? "#e6f4e6" : "#fff"} stroke={colB} strokeWidth={selJ ? 3.5 : 3} />
           </>
         )}
       </g>
@@ -721,12 +838,26 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
       <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, width: 210 }}>
           <div style={{ fontSize: 13, fontWeight: "bold" }}>Palette (glisser-déposer sur le canevas)</div>
+          <div style={{ display: "flex", gap: 4, alignItems: "center", fontSize: 12 }}>
+            Orientation :
+            {(["X", "Y", "Z"] as Orient[]).map((o) => (
+              <button
+                key={o}
+                onClick={() => setOrient(o)}
+                title={o === "Z" ? "Axe perpendiculaire à l'écran (vue de face)" : `Axe dans le plan, selon ${o}`}
+                style={{ border: "1px solid #999", borderRadius: 3, padding: "2px 9px", cursor: "pointer", background: orient === o ? "#cfe3ff" : "#fff", fontWeight: orient === o ? "bold" : "normal" }}
+              >
+                {o}
+              </button>
+            ))}
+          </div>
           {PALETTE.map((t) => (
             <div
               key={t.type}
               title={t.hint}
               onPointerDown={(e) => {
                 e.preventDefault();
+                setOrient(defaultOrient(t.type as JointType));
                 palDragRef.current = t.type;
                 setPalPos({ cx: e.clientX, cy: e.clientY });
               }}
@@ -742,7 +873,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
                 userSelect: "none",
               }}
             >
-              <PalIcon type={t.type} />
+              <PalIcon type={t.type} orient={orient} />
               <span style={{ fontSize: 13 }}>{t.label}</span>
             </div>
           ))}
@@ -796,7 +927,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
             );
           })()}
           {diagram.solids.map((s, i) => {
-            const pts = s.jointIds.map((id) => jointWorld(diagram.joints.find((j) => j.id === id)!));
+            const pts = s.jointIds.map((id) => jointWorldFor(diagram.joints.find((j) => j.id === id)!, s.id));
             if (pts.length === 0) return null;
             const color = s.grounded ? "#888" : SOLID_COLORS[i % SOLID_COLORS.length];
             const selS = sel?.kind === "solid" && sel.id === s.id;
@@ -825,10 +956,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
             const [wx, wy] = jointWorld(j);
             return <line x1={sx(wx)} y1={sy(wy)} x2={sx(dragTo[0])} y2={sy(dragTo[1])} stroke={RED} strokeWidth={2} strokeDasharray="5 4" />;
           })()}
-          {diagram.joints.map((j) => {
-            const [wx, wy] = jointWorld(j);
-            return jointIcon(j, sx(wx), sy(wy), sel?.kind === "joint" && sel.id === j.id);
-          })}
+          {diagram.joints.map((j) => jointIcon(j, jointAnchors(j), sel?.kind === "joint" && sel.id === j.id))}
         </svg>
 
         <div style={{ width: 270, border: "1px solid #ccc", borderRadius: 6, padding: 10, fontSize: 13, height: "fit-content" }}>
@@ -855,6 +983,18 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
               )}
               <div style={{ color: "#777" }}>
                 solides : {solidName(selJoint.sideA)} ↔ {solidName(selJoint.sideB)}
+              </div>
+              <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                orientation :
+                {(["X", "Y", "Z"] as Orient[]).map((o) => (
+                  <button
+                    key={o}
+                    onClick={() => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, orient: o, axisDeg: o === "X" ? 0 : o === "Y" ? 90 : j.axisDeg } : j)) }))}
+                    style={{ border: "1px solid #999", borderRadius: 3, padding: "1px 8px", cursor: "pointer", background: (selJoint.orient ?? defaultOrient(selJoint.type)) === o ? "#cfe3ff" : "#fff", fontWeight: (selJoint.orient ?? defaultOrient(selJoint.type)) === o ? "bold" : "normal" }}
+                  >
+                    {o}
+                  </button>
+                ))}
               </div>
               <div style={{ color: "#777", fontSize: 12 }}>
                 Tire l'ancre <span style={{ color: BLUE }}>bleue (A)</span> ou <span style={{ color: RED }}>rouge (B)</span> vers une autre liaison (barre neuve), vers le BÂTI ou une barre (attacher ce côté), ou sur le vide (déplacer la liaison).
@@ -1006,7 +1146,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
 
       {palPos && palDragRef.current && (
         <div style={{ position: "fixed", left: palPos.cx + 14, top: palPos.cy + 14, pointerEvents: "none", zIndex: 50, background: "#fff", border: "1px solid #999", borderRadius: 6, padding: 2, opacity: 0.95 }}>
-          <PalIcon type={palDragRef.current} />
+          <PalIcon type={palDragRef.current} orient={orient} />
         </div>
       )}
 

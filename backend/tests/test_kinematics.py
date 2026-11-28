@@ -430,3 +430,13 @@ def test_roue_cremaillere():
     rack = [b for b in res["bodies"] if b["id"] == "rack"][0]
     ds = rack["qs"][-1][0] - rack["qs"][0][0]
     assert abs(abs(ds) - 2 * np.pi * r) < 1e-6
+
+
+def test_analyze_flags_z_orientation_as_non_planar():
+    data = _slider_crank_dict()
+    data["joints"][3]["orient"] = "Z"
+    s = kin.analyze_structure(data)
+    assert any("Z" in a and "3D" in a for a in s["anomalies"])
+    data["joints"][3]["orient"] = "X"
+    s = kin.analyze_structure(data)
+    assert not any("Z" in a for a in s["anomalies"])

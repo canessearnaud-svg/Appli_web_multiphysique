@@ -1,12 +1,15 @@
 export type Vec = [number, number];
 export type JointType = "revolute" | "prismatic" | "pivot_glissant" | "appui_plan" | "ponctuelle" | "engrenage" | "poulie_courroie" | "roue_cremaillere" | "fixed" | "motor_linear";
 
+export type Orient = "X" | "Y" | "Z";
+
 export type JointNode = {
   id: string;
   type: JointType;
   x: number;
   y: number;
   axisDeg: number;
+  orient?: Orient;
   sideA: string | null;
   sideB: string | null;
   v?: number;
@@ -14,6 +17,9 @@ export type JointNode = {
   ratio?: number;
   rayon?: number;
 };
+
+export const defaultOrient = (t: JointType): Orient =>
+  t === "revolute" || t === "engrenage" || t === "poulie_courroie" || t === "fixed" ? "Z" : "X";
 
 export type Solid = {
   id: string;
@@ -207,6 +213,7 @@ export const toBackendDiagram = (d: Diagram) => {
       b: j.sideB!,
       lb: pointOf.get(j.sideB + ":" + j.id)!,
       axisDeg: j.axisDeg,
+      orient: j.orient ?? defaultOrient(j.type),
       v: j.v ?? 0.05,
       s0: j.s0 ?? 0,
       ratio: j.ratio ?? -1,
