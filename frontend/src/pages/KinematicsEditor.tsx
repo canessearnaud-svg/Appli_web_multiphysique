@@ -674,6 +674,8 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const AY = sy(an.pa[1]);
     const OX = sx(an.pb[0]);
     const OY = sy(an.pb[1]);
+    const MX = (AX + OX) / 2;
+    const MY = (AY + OY) / 2;
     const o = j.orient ?? defaultOrient(j.type);
     const ring = selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />;
     if (j.type === "revolute") {
@@ -708,11 +710,11 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
       if (o === "Z")
         return (
           <g key={j.id}>
-            {ring}
-            <circle cx={X - 9} cy={Y} r={8} fill="#fff" stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
-            <circle cx={X + 9} cy={Y} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
-            <circle cx={X - 9} cy={Y} r={1.8} fill={colA} />
-            <circle cx={X + 9} cy={Y} r={1.8} fill={colB} />
+            {selJ && <circle cx={MX} cy={MY} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+            <circle cx={AX} cy={AY} r={8} fill="#fff" stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
+            <circle cx={OX} cy={OY} r={8} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
+            <circle cx={AX} cy={AY} r={1.8} fill={colA} />
+            <circle cx={OX} cy={OY} r={1.8} fill={colB} />
           </g>
         );
       return (
@@ -729,22 +731,22 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     if (j.type === "poulie_courroie")
       return (
         <g key={j.id}>
-          {selJ && <circle cx={X} cy={Y} r={16} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
-          <circle cx={X - 12} cy={Y} r={6} fill="#fff" stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
-          <circle cx={X + 12} cy={Y} r={6} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
-          <line x1={X - 12} y1={Y - 6} x2={X + 12} y2={Y - 6} stroke="#333" strokeWidth={1.5} />
-          <line x1={X - 12} y1={Y + 6} x2={X + 12} y2={Y + 6} stroke="#333" strokeWidth={1.5} />
+          {selJ && <circle cx={MX} cy={MY} r={16} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          <circle cx={AX} cy={AY} r={6} fill="#fff" stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
+          <circle cx={OX} cy={OY} r={6} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
+          <line x1={AX} y1={AY - 6} x2={OX} y2={OY - 6} stroke="#333" strokeWidth={1.5} />
+          <line x1={AX} y1={AY + 6} x2={OX} y2={OY + 6} stroke="#333" strokeWidth={1.5} />
         </g>
       );
     if (j.type === "roue_cremaillere")
       return (
-        <g key={j.id} transform={`rotate(${-j.axisDeg} ${X} ${Y})`}>
-          {selJ && <circle cx={X} cy={Y} r={16} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
-          <line x1={X} y1={Y - 14} x2={X} y2={Y + 14} stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
-          <line x1={X - 4} y1={Y - 14} x2={X + 4} y2={Y - 14} stroke={colA} strokeWidth={2} />
-          <line x1={X - 4} y1={Y + 14} x2={X + 4} y2={Y + 14} stroke={colA} strokeWidth={2} />
-          <rect x={X + 4} y={Y - 7} width={18} height={14} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
-          <path d={`M ${X + 9} ${Y + 7} L ${X + 9} ${Y + 11} M ${X + 13} ${Y + 7} L ${X + 13} ${Y + 11} M ${X + 17} ${Y + 7} L ${X + 17} ${Y + 11}`} stroke={colB} strokeWidth={1.5} fill="none" />
+        <g key={j.id} transform={`rotate(${-j.axisDeg} ${AX} ${AY})`}>
+          {selJ && <circle cx={AX} cy={AY} r={16} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          <line x1={AX} y1={AY - 14} x2={AX} y2={AY + 14} stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
+          <line x1={AX - 4} y1={AY - 14} x2={AX + 4} y2={AY - 14} stroke={colA} strokeWidth={2} />
+          <line x1={AX - 4} y1={AY + 14} x2={AX + 4} y2={AY + 14} stroke={colA} strokeWidth={2} />
+          <rect x={OX - 9} y={OY - 7} width={18} height={14} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} transform={`rotate(${-j.axisDeg} ${OX} ${OY})`} />
+          <path d={`M ${OX - 4} ${OY + 7} L ${OX - 4} ${OY + 11} M ${OX} ${OY + 7} L ${OX} ${OY + 11} M ${OX + 4} ${OY + 7} L ${OX + 4} ${OY + 11}`} stroke={colB} strokeWidth={1.5} fill="none" transform={`rotate(${-j.axisDeg} ${OX} ${OY})`} />
         </g>
       );
     const colAxis = j.type === "motor_linear" ? "#2ca02c" : colA;
@@ -955,7 +957,20 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
             const from = dj.side === "A" ? an.pa : an.pb;
             return <line x1={sx(from[0])} y1={sy(from[1])} x2={sx(dragTo[0])} y2={sy(dragTo[1])} stroke={RED} strokeWidth={2} strokeDasharray="5 4" />;
           })()}
-          {diagram.joints.map((j) => jointIcon(j, jointAnchors(j), sel?.kind === "joint" && sel.id === j.id))}
+          {diagram.joints.map((j) => {
+            const an = jointAnchors(j);
+            return (
+              <g key={j.id}>
+                {jointIcon(j, an, sel?.kind === "joint" && sel.id === j.id)}
+                {frame !== null && (
+                  <>
+                    <circle cx={sx(an.pa[0])} cy={sy(an.pa[1])} r={3.2} fill={BLUE} stroke="#fff" strokeWidth={1} />
+                    <circle cx={sx(an.pb[0])} cy={sy(an.pb[1])} r={3.2} fill={RED} stroke="#fff" strokeWidth={1} />
+                  </>
+                )}
+              </g>
+            );
+          })}
         </svg>
 
         <div style={{ width: 270, border: "1px solid #ccc", borderRadius: 6, padding: 10, fontSize: 13, height: "fit-content" }}>
