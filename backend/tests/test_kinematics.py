@@ -377,3 +377,56 @@ def test_appui_plan_and_ponctuelle_single_constraint():
     assert res["ok"] is True, res.get("error")
     st = kin.run_mechanism(data, mode="statics")
     assert any(r["kind"] == "ponctuelle" and "F" in r for r in st["reactions"])
+
+
+def _gear_pair_dict(ratio=-2.0):
+    return {
+        "bodies": [
+            {"id": "g", "grounded": True, "x": 0, "y": 0, "theta": 0, "points": {"O1": [0, 0], "O2": [0.12, 0]}},
+            {"id": "w1", "x": 0, "y": 0, "theta": 0, "points": {"O1": [0, 0], "P": [0.04, 0]}, "mass": 1.0, "inertia": 0.01},
+            {"id": "w2", "x": 0.12, "y": 0, "theta": 0, "points": {"O2": [0, 0], "P": [-0.02, 0]}, "mass": 1.0, "inertia": 0.005},
+        ],
+        "joints": [
+            {"type": "revolute", "a": "g", "la": "O1", "b": "w1", "lb": "O1", "node": "j1"},
+            {"type": "revolute", "a": "g", "la": "O2", "b": "w2", "lb": "O2", "node": "j2"},
+            {"type": "engrenage", "a": "w1", "la": "P", "b": "w2", "lb": "P", "ratio": ratio, "node": "j3"},
+        ],
+        "motor": {"body": "w1", "omega": 2 * np.pi, "theta0": 0.0},
+    }
+
+
+def test_engrenage_ratio_respected():
+    data = _gear_pair_dict(ratio=-2.0)
+    s = kin.analyze_structure(data)
+    assert s["mobilite"] == 1 and s["hyperstatisme"] == 0 and s["n_drivers"] == 1
+    res = kin.run_mechanism(data, steps=120)
+    assert res["ok"] is True, res.get("error")
+    w1 = [b for b in res["bodies"] if b["id"] == "w1"][0]
+    w2 = [b for b in res["bodies"] if b["id"] == "w2"][0]
+    for q1, q2 in zip(w1["qs"], w2["qs"]):
+        assert abs(q2[2] + 2.0 * q1[2]) < 1e-8
+    assert abs(w1["qs"][-1][2] - 2 * np.pi) < 1e-9
+
+
+def test_roue_cremaillere():
+    r = 0.05
+    data = {
+        "bodies": [
+            {"id": "g", "grounded": True, "x": 0, "y": 0, "theta": 0, "points": {"O": [0, 0], "S": [0.3, 0]}},
+            {"id": "pin", "x": 0, "y": r, "theta": 0, "points": {"O": [0, 0], "P": [0, -r]}, "mass": 1.0, "inertia": 0.01},
+            {"id": "rack", "x": 0.3, "y": 0, "theta": 0, "points": {"R": [0, 0], "S": [0, 0]}, "mass": 0.5, "inertia": 0.0},
+        ],
+        "joints": [
+            {"type": "revolute", "a": "g", "la": "O", "b": "pin", "lb": "O", "node": "j1"},
+            {"type": "prismatic", "a": "g", "la": "S", "b": "rack", "lb": "S", "axisDeg": 0, "node": "j2"},
+            {"type": "roue_cremaillere", "a": "pin", "la": "P", "b": "rack", "lb": "R", "axisDeg": 0, "rayon": r, "node": "j3"},
+        ],
+        "motor": {"body": "pin", "omega": 2 * np.pi, "theta0": 0.0},
+    }
+    s = kin.analyze_structure(data)
+    assert s["mobilite"] == 1 and not s["anomalies"]
+    res = kin.run_mechanism(data, steps=120)
+    assert res["ok"] is True, res.get("error")
+    rack = [b for b in res["bodies"] if b["id"] == "rack"][0]
+    ds = rack["qs"][-1][0] - rack["qs"][0][0]
+    assert abs(abs(ds) - 2 * np.pi * r) < 1e-6

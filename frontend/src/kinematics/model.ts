@@ -1,5 +1,5 @@
 export type Vec = [number, number];
-export type JointType = "revolute" | "prismatic" | "pivot_glissant" | "appui_plan" | "ponctuelle" | "fixed" | "motor_linear";
+export type JointType = "revolute" | "prismatic" | "pivot_glissant" | "appui_plan" | "ponctuelle" | "engrenage" | "poulie_courroie" | "roue_cremaillere" | "fixed" | "motor_linear";
 
 export type JointNode = {
   id: string;
@@ -11,6 +11,8 @@ export type JointNode = {
   sideB: string | null;
   v?: number;
   s0?: number;
+  ratio?: number;
+  rayon?: number;
 };
 
 export type Solid = {
@@ -200,6 +202,8 @@ export const toBackendDiagram = (d: Diagram) => {
       axisDeg: j.axisDeg,
       v: j.v ?? 0.05,
       s0: j.s0 ?? 0,
+      ratio: j.ratio ?? -1,
+      rayon: j.rayon ?? 0.05,
     }));
   const motor = d.motor ? { body: d.motor.solid, omega: d.motor.omega, theta0: d.motor.theta0 } : null;
   const external_loads: { body: string; point: string; force: number[]; torque: number }[] = [];

@@ -26,6 +26,9 @@ const JOINT_LABEL: Record<JointType, string> = {
   pivot_glissant: "Pivot glissant",
   appui_plan: "Appui plan",
   ponctuelle: "Ponctuelle",
+  engrenage: "Engrenage",
+  poulie_courroie: "Poulies + courroie",
+  roue_cremaillere: "Roue-crémillère",
   fixed: "Encastrement",
   motor_linear: "Vérin (moteur linéaire)",
 };
@@ -41,6 +44,9 @@ const PALETTE: { type: PalType; label: string; hint: string }[] = [
   { type: "pivot_glissant", label: "Pivot glissant", hint: "Rotation + translation selon l'axe (bielle-manivelle). Symbole ISO : cercle sur la ligne d'axe. Ancres : centre bleu + cercle rouge." },
   { type: "appui_plan", label: "Appui plan", hint: "Contact plan : 1 contrainte en 2D (glissement + rotation libres). Deux traits parallèles." },
   { type: "ponctuelle", label: "Ponctuelle", hint: "Contact ponctuel : 1 contrainte en 2D. Cercle rouge sur ligne bleue." },
+  { type: "engrenage", label: "Engrenage", hint: "Rapport de transmission i = θb/θa (négatif = extérieur). Chaque roue a aussi son pivot sur le bâti. Règle i dans le panneau." },
+  { type: "poulie_courroie", label: "Poulies + courroie", hint: "Rapport i = θb/θa (positif = courroie ouverte). Chaque poulie a son pivot sur le bâti." },
+  { type: "roue_cremaillere", label: "Roue-crémillère", hint: "Le pignon tourne (pivot sur le bâti), la crémillère coulisse (glissière sur le bâti) : s = r·θ. Règle r et l'axe dans le panneau." },
   { type: "fixed", label: "Encastrement", hint: "0 degré de liberté. Ancres : moitié bleue + moitié rouge." },
   { type: "motor_linear", label: "Vérin (moteur linéaire)", hint: "Glissière motrice : course imposée s = s0 + v·t. Dépose-le puis tire ses 2 ancres." },
 ];
@@ -48,7 +54,7 @@ const PALETTE: { type: PalType; label: string; hint: string }[] = [
 const PalIcon = ({ type }: { type: PalType }) => (
   <svg viewBox="-20 -14 40 28" width={46} height={32}>
     {type === "bati" && (
-      <g stroke={RED} strokeLinecap="round">
+      <g stroke="#888" strokeLinecap="round">
         <line x1={-18} y1={-5} x2={18} y2={-5} strokeWidth={2.5} />
         <path d="M -14 -5 L -18 5 M -6 -5 L -10 5 M 2 -5 L -2 5 M 10 -5 L 6 5 M 16 -5 L 12 5" strokeWidth={1.2} fill="none" />
       </g>
@@ -89,6 +95,28 @@ const PalIcon = ({ type }: { type: PalType }) => (
         <rect x={-8} y={-8} width={8} height={16} fill={BLUE} />
         <rect x={0} y={-8} width={8} height={16} fill={RED} />
         <rect x={-8} y={-8} width={16} height={16} fill="none" stroke="#333" strokeWidth={1.5} />
+      </g>
+    )}
+    {type === "engrenage" && (
+      <g strokeWidth={2.5}>
+        <line x1={-18} y1={5} x2={18} y2={5} stroke={BLUE} />
+        <line x1={-18} y1={5} x2={-18} y2={10} stroke={BLUE} /><line x1={18} y1={5} x2={18} y2={10} stroke={BLUE} />
+        <line x1={-18} y1={-5} x2={18} y2={-5} stroke={RED} />
+        <line x1={-18} y1={-5} x2={-18} y2={-10} stroke={RED} /><line x1={18} y1={-5} x2={18} y2={-10} stroke={RED} />
+      </g>
+    )}
+    {type === "poulie_courroie" && (
+      <g strokeWidth={2.5}>
+        <line x1={-16} y1={5} x2={16} y2={5} stroke={BLUE} />
+        <line x1={-16} y1={-5} x2={16} y2={-5} stroke={RED} />
+        <line x1={-12} y1={5} x2={-12} y2={-5} stroke={BLUE} /><line x1={12} y1={5} x2={12} y2={-5} stroke={RED} />
+      </g>
+    )}
+    {type === "roue_cremaillere" && (
+      <g>
+        <circle cx={-8} cy={0} r={7} fill="#fff" stroke={BLUE} strokeWidth={2.5} />
+        <rect x={0} y={-6} width={18} height={12} fill="#fff" stroke={RED} strokeWidth={2.5} />
+        <path d="M 3 -6 L 3 -9 M 8 -6 L 8 -9 M 13 -6 L 13 -9" stroke={RED} strokeWidth={1.5} />
       </g>
     )}
     {type === "motor_linear" && (
@@ -249,9 +277,13 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     let best: Solid | null = null;
     let bd = 0.05;
     for (const s of diagram.solids) {
-      if (!s.grounded && s.origin) {
+      if (s.grounded) continue;
+      if (s.origin) {
         const d = Math.hypot(w[0] - s.origin[0], w[1] - s.origin[1]);
-        if (d < 0.04) return s;
+        if (d < bd) {
+          best = s;
+          bd = d;
+        }
       }
       const pts = s.jointIds.map((id) => jointWorld(diagram.joints.find((j) => j.id === id)!));
       for (let i = 0; i + 1 < pts.length; i++) {
@@ -269,15 +301,18 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         }
       }
     }
-    if (best) return best;
     const g = diagram.groundId ? diagram.solids.find((s) => s.id === diagram.groundId) : null;
     if (g) {
       const f = solidFrame(g, diagram);
-      const dSeg = distToSegment(w, [f.x - 0.15, f.y], [f.x + 0.15, f.y]);
-      if (dSeg < 0.05) return g;
-      if (Math.abs(w[0] - f.x) <= 0.12 && Math.abs(w[1] - f.y) <= 0.12) return g;
+      let dg = distToSegment(w, [f.x - 0.15, f.y], [f.x + 0.15, f.y]);
+      const gpts = g.jointIds.map((id) => jointWorld(diagram.joints.find((j) => j.id === id)!));
+      for (let i = 0; i + 1 < gpts.length; i++) dg = Math.min(dg, distToSegment(w, gpts[i], gpts[i + 1]));
+      const inRect = Math.abs(w[0] - f.x) <= 0.12 && Math.abs(w[1] - f.y) <= 0.12;
+      if (dg < bd && dg < 0.05) return g;
+      if (!best && inRect) return g;
+      if (inRect && dg < 0.05 && bd >= 0.05) return g;
     }
-    return null;
+    return best;
   };
 
   const solidColorOf = (id: string): string => {
@@ -290,8 +325,14 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
     const [wx, wy] = jointWorld(j);
     const s = view.s;
     const d = Math.hypot(w[0] - wx, w[1] - wy);
-    if (j.type === "revolute" || j.type === "pivot_glissant") return d < 5 / s ? "A" : "B";
+    if (j.type === "revolute" || j.type === "pivot_glissant" || j.type === "roue_cremaillere") return d < 5 / s ? "A" : "B";
     if (j.type === "fixed") return w[0] < wx ? "A" : "B";
+    if (j.type === "engrenage" || j.type === "poulie_courroie") {
+      const ang0 = (j.axisDeg * Math.PI) / 180;
+      const rel0 = [w[0] - wx, w[1] - wy];
+      const b0 = -(-rel0[0] * Math.sin(ang0) + rel0[1] * Math.cos(ang0));
+      return b0 > 0 ? "A" : "B";
+    }
     const ang = (j.axisDeg * Math.PI) / 180;
     const rel = [w[0] - wx, w[1] - wy];
     const a = rel[0] * Math.cos(ang) + rel[1] * Math.sin(ang);
@@ -504,6 +545,27 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         </g>
       );
     const colAxis = j.type === "motor_linear" ? "#2ca02c" : colA;
+    if (j.type === "engrenage" || j.type === "poulie_courroie")
+      return (
+        <g key={j.id}>
+          {selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          <line x1={X - 18} y1={Y + 5} x2={X + 18} y2={Y + 5} stroke={colA} strokeWidth={3} />
+          <line x1={X - 18} y1={Y + 5} x2={X - 18} y2={Y + 10} stroke={colA} strokeWidth={2} />
+          <line x1={X + 18} y1={Y + 5} x2={X + 18} y2={Y + 10} stroke={colA} strokeWidth={2} />
+          <line x1={X - 18} y1={Y - 5} x2={X + 18} y2={Y - 5} stroke={colB} strokeWidth={3} />
+          <line x1={X - 18} y1={Y - 5} x2={X - 18} y2={Y - 10} stroke={colB} strokeWidth={2} />
+          <line x1={X + 18} y1={Y - 5} x2={X + 18} y2={Y - 10} stroke={colB} strokeWidth={2} />
+        </g>
+      );
+    if (j.type === "roue_cremaillere")
+      return (
+        <g key={j.id} transform={`rotate(${-j.axisDeg} ${X} ${Y})`}>
+          {selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
+          <circle cx={X - 8} cy={Y} r={7} fill="#fff" stroke={colA} strokeWidth={selJ ? 3 : 2.5} />
+          <rect x={X} y={Y - 6} width={18} height={12} fill="#fff" stroke={colB} strokeWidth={selJ ? 3 : 2.5} />
+          <path d={`M ${X + 3} ${Y - 6} L ${X + 3} ${Y - 9} M ${X + 8} ${Y - 6} L ${X + 8} ${Y - 9} M ${X + 13} ${Y - 6} L ${X + 13} ${Y - 9}`} stroke={colB} strokeWidth={1.5} fill="none" />
+        </g>
+      );
     return (
       <g key={j.id} transform={`rotate(${-j.axisDeg} ${X} ${Y})`}>
         {selJ && <circle cx={X} cy={Y} r={15} fill="none" stroke="#555" strokeWidth={1.5} strokeDasharray="3 3" />}
@@ -594,7 +656,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
             <div>6) liaison complète (2 ancres posées) tirée</div>
             <div>sur le vide → la déplacer,</div>
             <div>7) clic sur une liaison / un solide → panneau.</div>
-            <div style={{ marginTop: 4 }}>Liaisons : Pivot, Glissière, Pivot glissant, Appui plan, Ponctuelle, Encastrement, Vérin (moteur linéaire).</div>
+            <div style={{ marginTop: 4 }}>Liaisons : Pivot, Glissière, Pivot glissant, Appui plan, Ponctuelle, Engrenage, Poulies+courroie, Roue-crémillère, Encastrement, Vérin.</div>
             <div style={{ marginTop: 4 }}>Symboles NF EN ISO 3952, axe dans le plan XY (comme schémacinématique.com).</div>
           </div>
         </div>
@@ -619,14 +681,14 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
             const x0 = sx(f.x - 0.15);
             const x1 = sx(f.x + 0.15);
             return (
-              <g stroke={RED} strokeLinecap="round">
+              <g stroke="#888" strokeLinecap="round">
                 <line x1={x0} y1={Y} x2={x1} y2={Y} strokeWidth={2.5} />
                 <line x1={X} y1={Y} x2={X} y2={Y - 0.08 * view.s} strokeWidth={2.5} />
                 {Array.from({ length: 8 }).map((_, i) => {
                   const hx = x0 + ((i + 0.5) / 8) * (x1 - x0);
                   return <line key={i} x1={hx} y1={Y} x2={hx - 0.03 * view.s} y2={Y + 0.05 * view.s} strokeWidth={1.2} />;
                 })}
-                <text x={X} y={Y - 0.1 * view.s} textAnchor="middle" fontSize={12} fill={RED} fontWeight="bold">BÂTI</text>
+                <text x={X} y={Y - 0.1 * view.s} textAnchor="middle" fontSize={12} fill="#888" fontWeight="bold">BÂTI</text>
               </g>
             );
           })()}
@@ -673,7 +735,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
               <div><strong>{JOINT_LABEL[selJoint.type]}</strong> ({selJoint.id.slice(0, 5)})</div>
               <label>x (m) <input style={inputStyle} type="number" step={0.005} value={+selJoint.x.toFixed(4)} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, x: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
               <label>y (m) <input style={inputStyle} type="number" step={0.005} value={+selJoint.y.toFixed(4)} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, y: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
-              {(selJoint.type === "prismatic" || selJoint.type === "pivot_glissant" || selJoint.type === "appui_plan" || selJoint.type === "ponctuelle" || selJoint.type === "motor_linear") && (
+              {(selJoint.type === "prismatic" || selJoint.type === "pivot_glissant" || selJoint.type === "appui_plan" || selJoint.type === "ponctuelle" || selJoint.type === "roue_cremaillere" || selJoint.type === "motor_linear") && (
                 <label>axe (°) <input style={inputStyle} type="number" value={selJoint.axisDeg} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, axisDeg: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
               )}
               {selJoint.type === "motor_linear" && (
@@ -681,6 +743,12 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
                   <label>v (m/s) <input style={inputStyle} type="number" step={0.01} value={selJoint.v ?? 0.05} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, v: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
                   <label>s0 (m) <input style={inputStyle} type="number" step={0.01} value={selJoint.s0 ?? 0} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, s0: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
                 </>
+              )}
+              {(selJoint.type === "engrenage" || selJoint.type === "poulie_courroie") && (
+                <label>rapport i = θb/θa <input style={inputStyle} type="number" step={0.1} value={selJoint.ratio ?? -1} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, ratio: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
+              )}
+              {selJoint.type === "roue_cremaillere" && (
+                <label>rayon pignon r (m) <input style={inputStyle} type="number" step={0.005} value={selJoint.rayon ?? 0.05} onChange={(e) => setDiagram((d) => ({ ...d, joints: d.joints.map((j) => (j.id === selJoint.id ? { ...j, rayon: parseFloat(e.target.value) || 0 } : j)) }))} /></label>
               )}
               <div style={{ color: "#777" }}>
                 solides : {solidName(selJoint.sideA)} ↔ {solidName(selJoint.sideB)}
@@ -723,6 +791,22 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
               </button>
             </div>
           )}
+
+          <h3>Liaisons</h3>
+          {diagram.joints.length === 0 && <div style={{ color: "#777" }}>Aucune liaison.</div>}
+          {diagram.joints.map((j) => (
+            <div key={j.id} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 3 }}>
+              <button
+                onClick={() => setSel({ kind: "joint", id: j.id })}
+                style={{ border: "1px solid #bbb", background: sel?.kind === "joint" && sel.id === j.id ? "#cfe3ff" : "#fff", borderRadius: 4, padding: "2px 8px", cursor: "pointer", fontSize: 12 }}
+              >
+                {JOINT_LABEL[j.type]} {j.id.slice(0, 4)}
+              </button>
+              <span style={{ color: (!j.sideA || !j.sideB) ? "#d62728" : "#777", fontSize: 12 }}>
+                {solidName(j.sideA)} ↔ {solidName(j.sideB)}
+              </span>
+            </div>
+          ))}
 
           <h3>Solides</h3>
           {orphanJoints.length > 0 && (
@@ -824,7 +908,19 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
       )}
 
       {run?.status === "done" && run.result && !run.result.ok && (
-        <p style={{ color: "red" }}>Erreur de simulation : {run.result.error}</p>
+        <div style={{ color: "red" }}>
+          <p>Erreur de simulation : {run.result.error}</p>
+          {run.result.structure?.liaisons && (
+            <details>
+              <summary>Liaisons vues par le solveur (vérifie que chaque liaison est entre les 2 bons solides)</summary>
+              <ul>
+                {run.result.structure.liaisons.map((l: any, i: number) => (
+                  <li key={i}>{l.type} : {l.a_name ?? l.a} ↔ {l.b_name ?? l.b}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
       )}
       {run?.status === "done" && run.result?.ok && motorThetaSeries() && (
         <div style={{ marginTop: 16 }}>

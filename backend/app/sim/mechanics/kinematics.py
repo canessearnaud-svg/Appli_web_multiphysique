@@ -103,6 +103,18 @@ class Mechanism:
                     rows.append((s - (j.get("s0", 0.0) + j.get("v", 0.0) * t), [
                         (j["a"], np.array([-ax, -ay, -float(np.array([ax, ay]) @ da)])),
                         (j["b"], np.array([ax, ay, float(np.array([ax, ay]) @ db)]))]))
+            elif kind in ("engrenage", "poulie_courroie"):
+                i = float(j.get("ratio", -1.0))
+                rows.append((j["b"].q[2] - i * j["a"].q[2] - j.get("c0", 0.0),
+                             [(j["a"], np.array([0.0, 0.0, -i])), (j["b"], np.array([0.0, 0.0, 1.0]))]))
+            elif kind == "roue_cremaillere":
+                pa, da = dpoint(j["a"], j["la"])
+                pb, db = dpoint(j["b"], j["lb"])
+                ax, ay = j["axis"]
+                r = float(j.get("rayon", 0.05))
+                rows.append((float(np.array([ax, ay]) @ (pb - pa)) + r * j["a"].q[2] - j.get("c0", 0.0),
+                             [(j["a"], np.array([-ax, -ay, -float(np.array([ax, ay]) @ da) + r])),
+                              (j["b"], np.array([ax, ay, float(np.array([ax, ay]) @ db)]))]))
             elif kind == "motor":
                 rows.append((j["body"].q[2] - (j["theta0"] + j["omega"] * t),
                              [(j["body"], np.array([0.0, 0.0, 1.0]))]))
@@ -261,7 +273,8 @@ def run_four_bar(crank=0.08, coupler=0.22, rocker=0.18, ground=0.30, omega=2.0 *
     }
 
 
-JOINT_CONSTRAINTS = {"revolute": 2, "prismatic": 2, "pivot_glissant": 1, "appui_plan": 1, "ponctuelle": 1, "fixed": 3, "motor_linear": 2}
+JOINT_CONSTRAINTS = {"revolute": 2, "prismatic": 2, "pivot_glissant": 1, "appui_plan": 1, "ponctuelle": 1,
+                     "engrenage": 1, "poulie_courroie": 1, "roue_cremaillere": 1, "fixed": 3, "motor_linear": 2}
 
 
 def analyze_structure(data):
@@ -283,7 +296,9 @@ def analyze_structure(data):
         meme_solide = j.get("a") is not None and j.get("a") == j.get("b")
         if meme_solide:
             anomalies.append("Une liaison a ses 2 côtés sur le même solide : elle bloque ce solide.")
+        names = {b.get("id"): b.get("name", b.get("id")) for b in bodies}
         liaisons.append({"type": j.get("type"), "a": j.get("a"), "b": j.get("b"),
+                         "a_name": names.get(j.get("a")), "b_name": names.get(j.get("b")),
                          "contraintes": c, "meme_solide": meme_solide})
     raw = 3 * (n - 1) - total_c if n > 0 else 0
     mobilite = max(raw, 0)
@@ -392,6 +407,17 @@ def mechanism_from_dict(data):
                 jj["s0"] = j.get("s0", 0.0)
                 jj["v"] = j.get("v", 0.0)
             m.joints.append(jj)
+        elif j["type"] in ("engrenage", "poulie_courroie"):
+            i = float(j.get("ratio", -1.0))
+            m.joints.append({"type": j["type"], "a": a, "b": b, "ratio": i,
+                             "c0": float(b.q[2] - i * a.q[2]), "node": j.get("node")})
+        elif j["type"] == "roue_cremaillere":
+            ang = np.deg2rad(j.get("axisDeg", 0.0))
+            ax, ay = np.cos(ang), np.sin(ang)
+            r = float(j.get("rayon", 0.05))
+            c0 = float(np.array([ax, ay]) @ (point_world(b, j["lb"]) - point_world(a, j["la"]))) + r * a.q[2]
+            m.joints.append({"type": "roue_cremaillere", "a": a, "la": j["la"], "b": b, "lb": j["lb"],
+                             "axis": (ax, ay), "rayon": r, "c0": c0, "node": j.get("node")})
         elif j["type"] == "fixed":
             m.joints.append({"type": "fixed", "a": a, "la": j["la"], "b": b, "lb": j["lb"],
                              "node": j.get("node")})
@@ -477,6 +503,12 @@ def extract_reactions(mech, lam):
         elif kind in ("prismatic", "pivot_glissant", "appui_plan", "ponctuelle"):
             out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row])})
             row += 2 if kind == "prismatic" else 1
+        elif kind in ("engrenage", "poulie_courroie"):
+            out.append({"node": j.get("node"), "kind": kind, "M": float(lam[row])})
+            row += 1
+        elif kind == "roue_cremaillere":
+            out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row])})
+            row += 1
         elif kind == "motor_linear":
             out.append({"node": j.get("node"), "kind": kind, "F": float(lam[row + 2])})
             row += 3
