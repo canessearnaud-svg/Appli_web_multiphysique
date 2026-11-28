@@ -837,7 +837,7 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
         <div style={{ display: "flex", flexDirection: "column", gap: 6, width: 210 }}>
           <div style={{ fontSize: 13, fontWeight: "bold" }}>Palette (glisser-déposer sur le canevas)</div>
           <div style={{ display: "flex", gap: 4, alignItems: "center", fontSize: 12 }}>
-            Orientation :
+            Orientation du prochain dépôt :
             {(["X", "Y", "Z"] as Orient[]).map((o) => (
               <button
                 key={o}
@@ -855,7 +855,6 @@ export default function KinematicsEditor({ project, onBack }: { project: Project
               title={t.hint}
               onPointerDown={(e) => {
                 e.preventDefault();
-                setOrient(defaultOrient(t.type as JointType));
                 palDragRef.current = t.type;
                 setPalPos({ cx: e.clientX, cy: e.clientY });
               }}
