@@ -171,6 +171,11 @@ le schéma doit rester un **modèle de données** lisible par nos solveurs (pas 
 - Le demandeur **valide chaque symbole un par un** (rendu dans l'app ou capture).
 - La page `liaisons.html` de schema-cinematique.com sert de **référence visuelle uniquement** :
   on ne copie ni son code (AGPL-3.0) ni ses assets.
+- **Première livraison : PR #9** (branche `vibe/brique-b12-symboles-iso-c3546b`) — lot 1 :
+  Bâti, Pivot, Glissière, Pivot glissant, Encastrement, Appui plan, Ponctuelle, en vues X/Y/Z,
+  avec prévisualisation (`frontend/symbols-preview.html`). **En attente de validation symbole par
+  symbole par le demandeur** ; lot 2 ensuite (transmissions : engrenages, poulies+courroie,
+  pignon+chaîne, roue-crémillère, vérin, came, roues de friction).
 - **Liste des composants à dessiner/valider** (définie avec le demandeur le 2026-11-28) :
   - **Liaisons NF EN ISO 3952** (prioritaires) : Bâti, Pivot, Glissière, Pivot glissant,
     Encastrement, Appui plan, Ponctuelle.
