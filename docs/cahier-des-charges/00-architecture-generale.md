@@ -171,6 +171,9 @@ le schéma doit rester un **modèle de données** lisible par nos solveurs (pas 
 - Le demandeur **valide chaque symbole un par un** (rendu dans l'app ou capture).
 - La page `liaisons.html` de schema-cinematique.com sert de **référence visuelle uniquement** :
   on ne copie ni son code (AGPL-3.0) ni ses assets.
-- **Liste prioritaire des liaisons** à valider : à définir par le demandeur. Proposition de départ :
-  Bâti, Pivot, Glissière, Pivot glissant, Encastrement, Appui plan, Ponctuelle, puis Engrenage,
-  Poulies+courroie, Roue-crémillère, Vérin.
+- **Liste des composants à dessiner/valider** (définie avec le demandeur le 2026-11-28) :
+  - **Liaisons NF EN ISO 3952** (prioritaires) : Bâti, Pivot, Glissière, Pivot glissant,
+    Encastrement, Appui plan, Ponctuelle.
+  - **Transmissions / mécanismes** (ensuite, détail en temps voulu) : engrenages (**plusieurs
+    types** : extérieurs, intérieurs, coniques… à lister), poulies + courroie, **pignon + chaîne**,
+    roue + crémillère, vérin, **cames (mécanismes à cames)**, **roues à adhérence (friction)**.
