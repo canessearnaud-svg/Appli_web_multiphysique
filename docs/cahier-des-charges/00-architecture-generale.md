@@ -34,7 +34,7 @@ et **LAN atelier** (jumeau numérique, sans sortie Internet).
 | B0.6 | Front React + TypeScript + Vite | ✅ | routage login/projets/éditeur | tsc + build |
 | B0.7 | Docker Compose (cloud) | ✅ | services db, redis, backend, worker, frontend | `docker compose up --build` |
 | B0.7b | Déploiement LAN atelier (durci, OPC UA/Modbus) | ❌ | à définir avec toi (quels protocoles, quelles machines) | — |
-| B0.8 | Canvas 2D mutualisé (pan/zoom, grille, snap, poignées) | 🟡 | existe dans le module 01 ; **à extraire** pour réutilisation dans 02/03/04/05 | — |
+| B0.8 | Moteur de dessin mutualisé (nœuds/composants + lignes, ports, pan/zoom, grille) | 🟡 | **décision proposée : React Flow (@xyflow/react, MIT)** — comparatif en section B0.8 ci-dessous ; le canvas actuel du module 01 reste en stand-by | — |
 | B0.9 | Édition à plusieurs, historique des versions | ❌ | | — |
 
 **Questions pour toi (module 00)** : quels comptes pour l'authentification (école, perso) ? Le LAN
@@ -137,3 +137,40 @@ contre le solveur ❌ ; panneau « équations visibles » ❌ ; quiz ❌ ; mode 
 2. Module 01 : on termine **brique par brique** — B1.2 (SVG avec toi), puis B1.4/B1.5 (points ouverts),
    puis B1.10 (trajectoires, export SVG/PNG). Le reste (B1.6–B1.9) est déjà livré dans la PR #7.
 3. Ensuite module 09 (spec prête), puis 02 (spec prête), puis 03, 04, 05, 06, 07, 08.
+
+---
+
+## Brique B0.8 — comparatif des moteurs de dessin (étudié le 2026-11-28)
+
+**Besoin** : dessiner des schémas normalisés (composants reliés par des lignes) ; pan/zoom, grille,
+connexion par glisser (ports/poignées) ; symboles SVG personnalisés ; export SVG/PNG ; et surtout
+le schéma doit rester un **modèle de données** lisible par nos solveurs (pas seulement une image).
+
+| Outil | Licence | Intégration | Avantages | Inconvénients | Verdict |
+|---|---|---|---|---|---|
+| **React Flow / xyflow** (`@xyflow/react`) | **MIT** | bibliothèque React (npm) | nœuds = composants React (nos SVG ISO) ; ports et connexions par glisser intégrés ; pan/zoom/grille/minicarte ; état = JSON simple, stockable en base et lisible par nos solveurs | on construit l'UI nous-mêmes (pas d'app clé en main) | ✅ **proposé pour B0.8** |
+| **draw.io / diagrams.net** | code **Apache-2.0** (icônes/stencils embarqués : CC BY 4.0 / termes Atlassian — **on ne les copie pas**) | app complète self-hostable (Docker `jgraph/drawio`), intégrable en iframe, desktop dispo ; export SVG/PNG/XML | éditeur très complet, bibliothèques process/P&ID existantes | le schéma draw.io est un XML propriétaire ; couplage simulation fragile (il faut parser le XML) | 🟡 option complémentaire « éditeur de schémas libre » (dessin libre + export élèves), **pas** le cœur simulé |
+| **maxGraph** (successeur maintenu de mxGraph, le moteur de draw.io) | **Apache-2.0** | bibliothèque JS/TS (npm) | puissance de draw.io intégrable dans notre propre UI ; formes personnalisées (stencils XML) | courbe d'apprentissage élevée | 🟡 si un jour besoin de la puissance draw.io dans notre UI |
+| **Excalidraw** | **MIT** | bibliothèque React | croquis main levée, annotations | peu adapté aux schémas normalisés précis | 🟡 couche « croquis » optionnelle |
+| **Mermaid** | MIT | texte → SVG | diagrammes depuis du texte | pas de dessin interactif libre | ❌ hors besoin |
+| **tldraw** | ❌ depuis la v4.0 (sept. 2025) : **clé de licence obligatoire en production** (payant en commercial, filigrane en hobby) | — | — | licence non libre en production | ❌ **exclu** (règle : MIT/Apache/LGPL/MPL uniquement) |
+
+**Décision proposée pour B0.8** (à valider par le demandeur) :
+- **Cœur** : React Flow (MIT) comme moteur de dessin mutualisé pour les modules 02/03/04/05
+  (et à terme 01). Chaque composant = un nœud React rendu avec **nos SVG** ; les tuyaux/câbles =
+  arêtes avec ports ; l'état du schéma = JSON → stocké en base → envoyé tel quel aux solveurs.
+- **Option** : draw.io self-hosté (Docker `jgraph/drawio`, Apache-2.0) comme « éditeur de schémas
+  libre » pour les élèves (dessin libre, export SVG/PNG) — **sans couplage simulation**.
+- **Symboles** : on ne reprend pas les icônes de draw.io (CC BY / termes Atlassian) ; on dessine
+  nos symboles nous-mêmes selon les normes, validés un par un par le demandeur (voir B1.2).
+
+## Brique B1.2 — méthode retenue (décision du 2026-11-28 : options 1A + 2A)
+
+- On dessine **un symbole à la fois** selon la norme **NF EN ISO 3952** (3 orientations X/Y/Z quand
+  pertinent), dans nos propres fichiers SVG (`frontend/src/kinematics/symbols/`).
+- Le demandeur **valide chaque symbole un par un** (rendu dans l'app ou capture).
+- La page `liaisons.html` de schema-cinematique.com sert de **référence visuelle uniquement** :
+  on ne copie ni son code (AGPL-3.0) ni ses assets.
+- **Liste prioritaire des liaisons** à valider : à définir par le demandeur. Proposition de départ :
+  Bâti, Pivot, Glissière, Pivot glissant, Encastrement, Appui plan, Ponctuelle, puis Engrenage,
+  Poulies+courroie, Roue-crémillère, Vérin.
